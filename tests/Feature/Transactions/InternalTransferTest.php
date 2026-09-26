@@ -158,7 +158,7 @@ final class InternalTransferTest extends TestCase
         $this->assertSame(0, Journal::query()->where('posting_kind', 'PT-01')->count());
     }
 
-        public function test_concurrent_distinct_keys_do_not_overdraw_source(): void
+    public function test_concurrent_distinct_keys_do_not_overdraw_source(): void
     {
         // Drain the source to 10_000 exactly.
         $this->submitTransfer('drain', 490_000)->assertStatus(201);
@@ -175,13 +175,14 @@ final class InternalTransferTest extends TestCase
         $this->assertCount(1, $successes, 'Exactly one transfer must succeed.');
         $this->assertCount(9, $insufficient, 'Nine must be rejected as INSUFFICIENT_AVAILABLE_FUNDS.');
 
-        $srcBalance = \Domain\Accounts\Models\AccountBalance::query()
+        $srcBalance = AccountBalance::query()
             ->where('account_id', $this->source->id)
             ->firstOrFail();
 
         $this->assertSame(0, $srcBalance->posted_minor);
     }
-        public function test_concurrent_same_key_requests_yield_single_journal(): void
+
+    public function test_concurrent_same_key_requests_yield_single_journal(): void
     {
         $responses = [];
 

@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Transactions;
+
+use Database\Seeders\ChartOfAccountsSeeder;
+use Database\Seeders\CurrencySeeder;
+use Database\Seeders\LegalEntitySeeder;
+use Domain\Accounts\Enums\Side;
+use Domain\Accounts\Models\Account;
+use Domain\Accounts\Models\AccountBalance;
+use Domain\Audit\Models\AuditEvent;
+use Domain\Audit\Models\OutboxEvent;
+use Domain\Identity\Models\LegalEntity;
+use Domain\Ledger\Contracts\PostingGateway;
+use Domain\Ledger\DTO\JournalDraft;
+use Domain\Ledger\DTO\JournalDraftLine;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\Uid\Uuid;
+use Tests\TestCase;
+
+final class OutboxAndAuditTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private LegalEntity $le;
+
+    private Account $source;
+
+    private Account $destination;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(CurrencySeeder::class);
+        $this->seed(LegalEntitySeeder::class);
+        $this->seed(ChartOfAccountsSeeder::class);
+
+        $this->le = LegalEntity::query()->firstOrFail();
+        $this->source = $this->makeAccount('src', '00000000-0000-7000-8000-000000000001');
+        $this->destination = $this->makeAccount('dst', '00000000-0000-7000-8000-000000000099');
+
+        $this->fund($this->source, 100_000);
+    }
+
+    private function makeAccount(string $code, string $ownerId): Account
+    {
+        $account = Account::create([
+            'id' => Uuid::v7()->toRfc4122(),
+            'legal_entity_id' => $this->le->id,
+            'currency' => 'KES',
+            'code' => $code,
+            'owner_kind' => 'CUSTOMER',
+            'owner_id' => $ownerId,
+            'class' => 'LIABILITY',
+            'normal_side' => 'CREDIT',
+            'spendable' => true,
+            'allows_negative' => false,
+            'state' => 'OPEN',
+        ]);
+
+        AccountBalance::create([
+            'account_id' => $account->id,
+            'posted_minor' => 0,
+            'reserved_minor' => 0,
+            'version' => 0,
+        ]);
+
+        return $account;
+    }
+
+    private function fund(Account $account, int $amountMinor): void
+    {
+        $revenue = Account::query()->where('code', '4000')->firstOrFail();
+        $gateway = app(PostingGateway::class);
+
+        $gateway->post(new JournalDraft(
+            eventId: Uuid::v7()->toRfc4122(),
+            legalEntityId: $this->le->id,
+            currency: 'KES',
+            postingKind: 'FUND_'.$account->code,
+            reasonCode: 'SEED',
+            occurredAt: new \DateTimeImmutable('now'),
+            lines: [
+                new JournalDraftLine($revenue->id, Side::DEBIT, $amountMinor, 1),
+                new JournalDraftLine($account->id, Side::CREDIT, $amountMinor, 2),
+            ],
+        ));
+    }
+
+    public function test_successful_transfer_emits_outbox_and_audit(): void
+    {
+        $this->postJson('/api/v1/transfers/internal', [
+            'source_account_id' => $this->source->id,
+            'destination_account_id' => $this->destination->id,
+            'amount' => ['currency' => 'KES', 'amount_minor' => 5_000],
+            'reference' => 'ref-1',
+        ], ['Idempotency-Key' => 'ob-1'])->assertStatus(201);
+
+        $this->assertSame(1, OutboxEvent::query()->where('event_type', 'operation.succeeded')->count());
+        $this->assertSame(1, AuditEvent::query()->where('event_type', 'operation.succeeded')->count());
+
+        $audit = AuditEvent::query()->firstOrFail();
+        $this->assertSame(64, strlen((string) $audit->hash));
+    }
+
+    public function test_rejected_transfer_emits_audit_but_no_outbox_success(): void
+    {
+        $this->postJson('/api/v1/transfers/internal', [
+            'source_account_id' => $this->source->id,
+            'destination_account_id' => $this->destination->id,
+            'amount' => ['currency' => 'KES', 'amount_minor' => 10_000_000],
+            'reference' => 'ref-2',
+        ], ['Idempotency-Key' => 'ob-2'])->assertStatus(422);
+
+        $this->assertSame(0, OutboxEvent::query()->where('event_type', 'operation.succeeded')->count());
+        $this->assertSame(1, AuditEvent::query()->where('event_type', 'operation.rejected')->count());
+    }
+}

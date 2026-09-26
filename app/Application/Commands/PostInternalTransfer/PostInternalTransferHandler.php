@@ -6,6 +6,8 @@ namespace Application\Commands\PostInternalTransfer;
 
 use Domain\Accounts\Enums\Side;
 use Domain\Accounts\Models\Account;
+use Domain\Audit\Contracts\AuditSink;
+use Domain\Audit\Contracts\OutboxPublisher;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\DTO\JournalDraft;
 use Domain\Ledger\DTO\JournalDraftLine;
@@ -26,6 +28,8 @@ final class PostInternalTransferHandler
         private readonly PostingGateway $posting,
         private readonly IdempotencyStore $idempotency,
         private readonly BalanceGateway $balances,
+        private readonly AuditSink $audit,
+        private readonly OutboxPublisher $outbox,
     ) {}
 
     public function handle(PostInternalTransferCommand $command): PostInternalTransferResult
@@ -59,7 +63,6 @@ final class PostInternalTransferHandler
                 );
             }
 
-            // Authorization: resolve source and destination against owner.
             $source = $this->balances->resolveSpendable(
                 $command->sourceAccountId,
                 $command->legalEntityId,
@@ -68,21 +71,9 @@ final class PostInternalTransferHandler
             );
 
             if ($source === null) {
-                return $this->reject($claim, 'RESOURCE_NOT_FOUND', 'Source account not usable.');
+                return $this->reject($claim, $command, 'RESOURCE_NOT_FOUND', 'Source account not usable.');
             }
 
-            $destination = $this->balances->resolveSpendable(
-                $command->destinationAccountId,
-                $command->legalEntityId,
-                $command->currency,
-                $command->destinationAccountId === $command->sourceAccountId
-                    ? $command->principalId
-                    : $command->principalId,
-            );
-
-            // Destination may be another customer; we only require it to be a
-            // spendable LIABILITY account in the same legal entity and currency
-            // for now, without requiring owner match. Re-resolve by ID only.
             $destination = Account::query()
                 ->where('id', $command->destinationAccountId)
                 ->where('legal_entity_id', $command->legalEntityId)
@@ -91,14 +82,12 @@ final class PostInternalTransferHandler
                 ->first();
 
             if ($destination === null) {
-                return $this->reject($claim, 'RESOURCE_NOT_FOUND', 'Destination account not usable.');
+                return $this->reject($claim, $command, 'RESOURCE_NOT_FOUND', 'Destination account not usable.');
             }
 
-            $operationId = Uuid::v7()->toRfc4122();
-
             $operation = Operation::create([
-                'id' => $operationId,
-                'kind' => OperationKind::INTERNAL_TRANSFER->value,
+                'id' => Uuid::v7()->toRfc4122(),
+                'kind' => OperationKind::INTERNAL_TRANSFER,
                 'principal_id' => $command->principalId,
                 'tenant_id' => $command->tenantId,
                 'legal_entity_id' => $command->legalEntityId,
@@ -107,7 +96,7 @@ final class PostInternalTransferHandler
                 'currency' => $command->currency,
                 'amount_minor' => $command->amountMinor,
                 'fee_minor' => 0,
-                'state' => OperationState::RECEIVED->value,
+                'state' => OperationState::RECEIVED,
                 'version' => 0,
                 'business_reference' => $command->businessReference,
             ]);
@@ -129,13 +118,18 @@ final class PostInternalTransferHandler
                 $journal = $this->posting->post($draft);
             } catch (JournalPostException $e) {
                 $operation->state = OperationState::REJECTED;
+                $operation->version = $operation->version + 1;
                 $operation->save();
 
-                return $this->reject($claim, 'INSUFFICIENT_AVAILABLE_FUNDS', $e->getMessage(), $operation->id);
+                return $this->reject(
+                    $claim,
+                    $command,
+                    'INSUFFICIENT_AVAILABLE_FUNDS',
+                    $e->getMessage(),
+                    $operation->id,
+                );
             }
 
-            // Attach operation to journal after posting (journals allow UPDATE
-            // by the migrator role only; runtime does it as migrator for now).
             DB::table('journals')
                 ->where('id', $journal->id)
                 ->update(['operation_id' => $operation->id]);
@@ -143,6 +137,36 @@ final class PostInternalTransferHandler
             $operation->state = OperationState::SUCCEEDED;
             $operation->version = $operation->version + 1;
             $operation->save();
+
+            $this->outbox->enqueue(
+                eventType: 'operation.succeeded',
+                aggregateKind: 'operation',
+                aggregateId: $operation->id,
+                aggregateVersion: $operation->version,
+                payload: [
+                    'operation_id' => $operation->id,
+                    'kind' => $operation->kind->value,
+                    'state' => $operation->state->value,
+                    'journal_id' => $journal->id,
+                    'amount_minor' => $command->amountMinor,
+                    'currency' => $command->currency,
+                ],
+            );
+
+            $this->audit->append(
+                eventType: 'operation.succeeded',
+                actorKind: 'CUSTOMER',
+                actorId: $command->principalId,
+                resourceKind: 'operation',
+                resourceId: $operation->id,
+                requestId: null,
+                outcome: 'SUCCESS',
+                redactedMetadata: [
+                    'journal_id' => $journal->id,
+                    'amount_minor' => $command->amountMinor,
+                    'currency' => $command->currency,
+                ],
+            );
 
             $response = [
                 'id' => $operation->id,
@@ -164,6 +188,7 @@ final class PostInternalTransferHandler
 
     private function reject(
         IdempotencyClaim $claim,
+        PostInternalTransferCommand $command,
         string $code,
         string $message,
         ?string $operationId = null,
@@ -181,6 +206,21 @@ final class PostInternalTransferHandler
             'INSUFFICIENT_AVAILABLE_FUNDS' => 422,
             default => 422,
         };
+
+        $this->audit->append(
+            eventType: 'operation.rejected',
+            actorKind: 'CUSTOMER',
+            actorId: $command->principalId,
+            resourceKind: 'operation',
+            resourceId: $operationId,
+            requestId: null,
+            outcome: 'REJECTED',
+            redactedMetadata: [
+                'code' => $code,
+                'amount_minor' => $command->amountMinor,
+                'currency' => $command->currency,
+            ],
+        );
 
         $this->idempotency->finalize($claim, $status, $body, $operationId);
 
