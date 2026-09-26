@@ -33,14 +33,19 @@ final class DomainServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Ledger
         $this->app->singleton(PostingGateway::class, PostgresPostingGateway::class);
-        $this->app->singleton(IdempotencyStore::class, PostgresIdempotencyStore::class);
-        $this->app->singleton(BalanceGateway::class, PostgresBalanceGateway::class);
 
+        // Accounts and transactions
+        $this->app->singleton(BalanceGateway::class, PostgresBalanceGateway::class);
+        $this->app->singleton(IdempotencyStore::class, PostgresIdempotencyStore::class);
+
+        // Audit, outbox, inbox
         $this->app->singleton(AuditSink::class, PostgresAuditSink::class);
         $this->app->singleton(OutboxPublisher::class, PostgresOutboxPublisher::class);
         $this->app->singleton(InboxStore::class, PostgresInboxStore::class);
 
+        // Rail
         $this->app->singleton(RailScenarioStore::class);
 
         $this->app->singleton(CallbackVerifier::class, function (): HmacCallbackVerifier {
@@ -55,6 +60,7 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(RailSubmitConsumer::class);
         $this->app->singleton(RailCallbackIngestor::class);
 
+        // Outbox pipeline
         $this->app->singleton(OutboxConsumer::class, DispatchingOutboxConsumer::class);
         $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
     }

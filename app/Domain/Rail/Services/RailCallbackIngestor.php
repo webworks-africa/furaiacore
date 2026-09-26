@@ -14,9 +14,7 @@ use Domain\Rail\DTO\RawCallback;
 use Domain\Rail\Enums\InstructionState;
 use Domain\Rail\Models\ProviderEvent;
 use Domain\Rail\Models\RailInstruction;
-use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Enums\OperationState;
-use Domain\Transactions\Models\Hold;
 use Domain\Transactions\Models\Operation;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -25,7 +23,6 @@ final class RailCallbackIngestor
 {
     public function __construct(
         private readonly RailAdapter $rail,
-        private readonly BalanceGateway $balances,
         private readonly PostingGateway $posting,
     ) {}
 
@@ -91,7 +88,7 @@ final class RailCallbackIngestor
 
                     return;
                 }
-                $this->postSettlement($instruction);
+                $this->postSettlementSuccess($instruction);
                 $instruction->state = InstructionState::CONFIRMED_SUCCESS;
                 $instruction->version++;
                 $instruction->save();
@@ -109,7 +106,7 @@ final class RailCallbackIngestor
 
                     return;
                 }
-                $this->releaseHold($instruction);
+                $this->postSettlementFailure($instruction);
                 $instruction->state = InstructionState::CONFIRMED_FAILURE;
                 $instruction->version++;
                 $instruction->save();
@@ -127,11 +124,12 @@ final class RailCallbackIngestor
         throw new \RuntimeException('Unrecognised event type: '.$eventType);
     }
 
-    private function postSettlement(RailInstruction $instruction): void
+    private function postSettlementSuccess(RailInstruction $instruction): void
     {
-        $operation = Operation::query()->findOrFail($instruction->operation_id);
+        /** @var Operation $operation */
+        $operation = Operation::query()->lockForUpdate()->findOrFail($instruction->operation_id);
 
-        $payoutClearing = Account::query()
+        $clearing = Account::query()
             ->where('code', '2100')
             ->where('legal_entity_id', $operation->legal_entity_id)
             ->firstOrFail();
@@ -150,31 +148,43 @@ final class RailCallbackIngestor
             reasonCode: 'PAYOUT_SETTLED',
             occurredAt: new \DateTimeImmutable('now'),
             lines: [
-                new JournalDraftLine($payoutClearing->id, Side::DEBIT, $instruction->amount_minor, 1),
+                new JournalDraftLine($clearing->id, Side::DEBIT, $instruction->amount_minor, 1),
                 new JournalDraftLine($safeguarding->id, Side::CREDIT, $instruction->amount_minor, 2),
             ],
         ));
-
-        if ($instruction->hold_id !== null) {
-            $hold = Hold::query()->findOrFail($instruction->hold_id);
-            $this->balances->capture($hold);
-        }
 
         $operation->state = OperationState::SUCCEEDED;
         $operation->version = $operation->version + 1;
         $operation->save();
     }
 
-    private function releaseHold(RailInstruction $instruction): void
+    private function postSettlementFailure(RailInstruction $instruction): void
     {
-        if ($instruction->hold_id === null) {
-            return;
-        }
+        /** @var Operation $operation */
+        $operation = Operation::query()->lockForUpdate()->findOrFail($instruction->operation_id);
 
-        $hold = Hold::query()->findOrFail($instruction->hold_id);
-        $this->balances->release($hold, 'RAIL_CONFIRMED_FAILURE');
+        $clearing = Account::query()
+            ->where('code', '2100')
+            ->where('legal_entity_id', $operation->legal_entity_id)
+            ->firstOrFail();
 
-        $operation = Operation::query()->findOrFail($instruction->operation_id);
+        $customer = Account::query()->findOrFail($operation->source_account_id);
+
+        // PT-07: payout clearing liability -> customer liability (reversal
+        // of PT-05). Restores the customer balance.
+        $this->posting->post(new JournalDraft(
+            eventId: Uuid::v7()->toRfc4122(),
+            legalEntityId: $operation->legal_entity_id,
+            currency: $operation->currency,
+            postingKind: 'PT-07',
+            reasonCode: 'PAYOUT_FAILED',
+            occurredAt: new \DateTimeImmutable('now'),
+            lines: [
+                new JournalDraftLine($clearing->id, Side::DEBIT, $instruction->amount_minor, 1),
+                new JournalDraftLine($customer->id, Side::CREDIT, $instruction->amount_minor, 2),
+            ],
+        ));
+
         $operation->state = OperationState::FAILED;
         $operation->version = $operation->version + 1;
         $operation->save();

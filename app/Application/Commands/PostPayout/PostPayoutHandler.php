@@ -70,29 +70,8 @@ final class PostPayoutHandler
                 return $this->reject($claim, $command, 'RESOURCE_NOT_FOUND', 'Source account not usable.');
             }
 
-            $operationId = Uuid::v7()->toRfc4122();
-
-            $expiry = (new \DateTimeImmutable('now'))
-                ->add(new \DateInterval('PT'.(int) config('rail.hold_default_expiry_minutes', 30).'M'));
-
-            try {
-                $hold = $this->balances->reserve(
-                    accountId: $source->id,
-                    operationId: $operationId,
-                    currency: $command->currency,
-                    amountMinor: $command->amountMinor,
-                    expiresAt: $expiry,
-                );
-            } catch (\RuntimeException $e) {
-                if ($e->getMessage() === 'INSUFFICIENT_AVAILABLE_FUNDS') {
-                    return $this->reject($claim, $command, 'INSUFFICIENT_AVAILABLE_FUNDS', 'Insufficient available funds.');
-                }
-
-                throw $e;
-            }
-
             $operation = Operation::create([
-                'id' => $operationId,
+                'id' => Uuid::v7()->toRfc4122(),
                 'kind' => OperationKind::PAYOUT,
                 'principal_id' => $command->principalId,
                 'tenant_id' => $command->tenantId,
@@ -102,10 +81,37 @@ final class PostPayoutHandler
                 'currency' => $command->currency,
                 'amount_minor' => $command->amountMinor,
                 'fee_minor' => 0,
-                'state' => OperationState::RESERVED,
+                'state' => OperationState::RECEIVED,
                 'version' => 0,
                 'business_reference' => $command->businessReference,
             ]);
+
+            $expiry = (new \DateTimeImmutable('now'))
+                ->add(new \DateInterval('PT'.(int) config('rail.hold_default_expiry_minutes', 30).'M'));
+
+            try {
+                $hold = $this->balances->reserve(
+                    accountId: $source->id,
+                    operationId: $operation->id,
+                    currency: $command->currency,
+                    amountMinor: $command->amountMinor,
+                    expiresAt: $expiry,
+                );
+            } catch (\RuntimeException $e) {
+                if ($e->getMessage() === 'INSUFFICIENT_AVAILABLE_FUNDS') {
+                    $operation->state = OperationState::REJECTED;
+                    $operation->version = $operation->version + 1;
+                    $operation->save();
+
+                    return $this->reject($claim, $command, 'INSUFFICIENT_AVAILABLE_FUNDS', 'Insufficient available funds.');
+                }
+
+                throw $e;
+            }
+
+            $operation->state = OperationState::RESERVED;
+            $operation->version = $operation->version + 1;
+            $operation->save();
 
             $instruction = RailInstruction::create([
                 'id' => Uuid::v7()->toRfc4122(),
