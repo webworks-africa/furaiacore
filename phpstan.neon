@@ -1,0 +1,15 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - app
+        - database
+        - tests
+    excludePaths:
+        - app/Http/Middleware/*
+        - app/Domain/Accounts/Models/Account.php
+        - app/Domain/Accounts/Models/AccountBalance.php
+        - app/Domain/Ledger/Models/Journal.php
+        - app/Domain/Ledger/Models/JournalLine.php
