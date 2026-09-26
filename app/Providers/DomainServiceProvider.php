@@ -29,6 +29,8 @@ use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
 use Domain\Transactions\Services\PostgresIdempotencyStore;
+use Domain\Reconciliation\Contracts\DailyReconciliationService;
+use Domain\Reconciliation\Services\PostgresDailyReconciliationService;
 use Illuminate\Support\ServiceProvider;
 
 final class DomainServiceProvider extends ServiceProvider
@@ -67,6 +69,7 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
 
         $this->app->singleton(ReconciliationEngine::class, PostgresReconciliationEngine::class);
+        $this->app->singleton(DailyReconciliationService::class, PostgresDailyReconciliationService::class);
     }
 
     public function boot(): void
