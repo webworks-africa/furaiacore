@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: furaia_migrator
+          POSTGRES_PASSWORD: change_me_migrator
+          POSTGRES_DB: furaia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U furaia_migrator -d furaia_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: furaia_test
+      DB_USERNAME: furaia_migrator
+      DB_PASSWORD: change_me_migrator
+      DB_APP_USERNAME: furaia_app
+      DB_APP_PASSWORD: change_me_app
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_pgsql, pgsql, bcmath, mbstring, openssl, tokenizer, xml, ctype, json, fileinfo, curl
+          coverage: none
+
+      - name: Setup Composer cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('composer.lock') }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Copy .env
+        run: cp .env.example .env
+
+      - name: Configure app key
+        run: php artisan key:generate
+
+      - name: Create furaia_app role
+        run: |
+          PGPASSWORD=change_me_migrator psql -h 127.0.0.1 -U furaia_migrator -d furaia_test -c "CREATE USER furaia_app WITH PASSWORD 'change_me_app';"
+          PGPASSWORD=change_me_migrator psql -h 127.0.0.1 -U furaia_migrator -d furaia_test -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
+          PGPASSWORD=change_me_migrator psql -h 127.0.0.1 -U furaia_migrator -d furaia_test -c "GRANT USAGE ON SCHEMA public TO furaia_app;"
+
+      - name: Run migrations and seed
+        run: php artisan migrate:fresh --seed
+
+      - name: Apply runtime grants
+        run: php artisan furaia:apply-grants
+
+      - name: Pint
+        run: ./vendor/bin/pint --test
+
+      - name: PHPStan
+        run: ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
+      - name: Tests
+        run: php artisan test
