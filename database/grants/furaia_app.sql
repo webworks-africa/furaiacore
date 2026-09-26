@@ -1,0 +1,36 @@
+-- Runtime role privileges for furaia_app.
+-- Apply after every migrate:fresh or schema-changing migration.
+-- Never grant direct UPDATE/DELETE on journals, journal_lines, account_balances.
+
+-- Read/insert-only on the ledger gateway tables.
+GRANT SELECT, INSERT ON journals TO furaia_app;
+GRANT SELECT, INSERT ON journal_lines TO furaia_app;
+
+-- Read-only on projections. Writes happen inside post_journal (SECURITY DEFINER).
+GRANT SELECT ON account_balances TO furaia_app;
+
+-- Accounts, currencies, legal entities, customers.
+GRANT SELECT, INSERT ON accounts TO furaia_app;
+GRANT SELECT, INSERT ON currencies TO furaia_app;
+GRANT SELECT, INSERT ON legal_entities TO furaia_app;
+GRANT SELECT, INSERT ON customers TO furaia_app;
+
+-- Transactions domain.
+GRANT SELECT, INSERT, UPDATE ON operations TO furaia_app;
+GRANT SELECT, INSERT, UPDATE ON idempotency TO furaia_app;
+
+-- Audit and outbox.
+GRANT SELECT, INSERT, UPDATE ON outbox TO furaia_app;
+GRANT SELECT, INSERT ON inbox TO furaia_app;
+GRANT SELECT, INSERT ON audit_events TO furaia_app;
+
+-- Explicitly revoke anything the app role does not need on ledger tables.
+REVOKE UPDATE, DELETE ON journals FROM furaia_app;
+REVOKE UPDATE, DELETE ON journal_lines FROM furaia_app;
+REVOKE INSERT, UPDATE, DELETE ON account_balances FROM furaia_app;
+
+-- Posting function is the only money write.
+GRANT EXECUTE ON FUNCTION post_journal(uuid) TO furaia_app;
+
+-- Sequences.
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO furaia_app;
