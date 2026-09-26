@@ -34,3 +34,7 @@ GRANT EXECUTE ON FUNCTION post_journal(uuid) TO furaia_app;
 
 -- Sequences.
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO furaia_app;
+
+GRANT SELECT, INSERT, UPDATE ON holds TO furaia_app;
+GRANT SELECT, INSERT, UPDATE ON rail_instructions TO furaia_app;
+GRANT SELECT, INSERT ON provider_events TO furaia_app;
