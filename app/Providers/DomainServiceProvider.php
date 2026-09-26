@@ -23,6 +23,8 @@ use Domain\Rail\Services\FakeRailAdapter;
 use Domain\Rail\Services\HmacCallbackVerifier;
 use Domain\Rail\Services\RailCallbackIngestor;
 use Domain\Rail\Services\RailSubmitConsumer;
+use Domain\Reconciliation\Contracts\ReconciliationEngine;
+use Domain\Reconciliation\Services\PostgresReconciliationEngine;
 use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
@@ -63,6 +65,8 @@ final class DomainServiceProvider extends ServiceProvider
         // Outbox pipeline
         $this->app->singleton(OutboxConsumer::class, DispatchingOutboxConsumer::class);
         $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
+
+        $this->app->singleton(ReconciliationEngine::class, PostgresReconciliationEngine::class);
     }
 
     public function boot(): void
