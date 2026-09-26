@@ -4,21 +4,33 @@ Kenya shilling e-money core. Phase 0 synthetic R1 build.
 
 ## Status
 
+R1 synthetic is functionally complete and green in CI.
+
+Implemented:
+
 - Ledger core with `post_journal` as the only money-write gateway.
 - Locked runtime role (`furaia_app`) with no direct DML on `journals`, `journal_lines`, `account_balances`.
-- Internal transfer, collection, and payout flows with idempotency.
-- Fake rail adapter for outbound and inbound with HMAC-signed callbacks.
-- Outbox with at-least-once delivery, inbox dedup, and dead-letter.
+- Internal transfers, collections, and payouts with idempotency and typed error handling.
+- Hold lifecycle with UNKNOWN-aware expiry.
+- Fake rail adapter for outbound and inbound, HMAC-signed callbacks.
+- Outbox with at-least-once delivery, inbox dedup, dead-letter.
 - Immutable audit hash chain.
-- 39 tests, 173 assertions.
+- Reconciliation engine: observations, exact matching, exceptions, idempotent file re-ingestion.
+- Daily reconciliation equation and tie-out.
+- `X-Request-Id` on every response, validated if incoming.
+- Rate-limit headers as advisory.
+- Uniform error envelope produced by `ErrorResponder`.
+- Contract tests across all implemented R1 routes.
+- CI runs `migrate:fresh --seed`, `furaia:apply-grants`, Pint, PHPStan, and the full test suite on every push.
 
-Real rail, FX, rewards, credit, and partner platform are out of scope for R1.
+Out of scope for R1: real rail integration, FX, cross-border, rewards, credit, partner self-service, and AI authorization.
 
 ## Requirements
 
-- PHP 8.2+ with extensions: `pdo_pgsql`, `pgsql`, `bcmath`
+- PHP 8.2+ with extensions `pdo_pgsql`, `pgsql`, `bcmath`
 - Composer 2
 - PostgreSQL 17
+- Git
 
 ## Local setup
 
@@ -58,41 +70,61 @@ Install and bootstrap:
     ./vendor/bin/phpstan analyse --memory-limit=1G
     php artisan test
 
+## Commands
+
+    php artisan furaia:apply-grants       Re-apply runtime grants after migrate:fresh.
+    php artisan furaia:outbox-publish     Dispatch pending outbox events (one-shot).
+    php artisan furaia:outbox-publish --loop
+                                          Loop until interrupted.
+    php artisan furaia:expire-holds       Expire stale ACTIVE holds.
+    php artisan furaia:reconcile-daily    Compute the daily reconciliation equation.
+
 ## Running the synthetic rail end-to-end
 
-Start the outbox worker (one-shot):
+1. Submit a payout:
 
-    php artisan furaia:outbox-publish
+        POST /api/v1/payouts
 
-Or run it in a loop:
+   Returns `202` with an operation id.
 
-    php artisan furaia:outbox-publish --loop
+2. Dispatch the outbox:
 
-Expire stale holds:
+        php artisan furaia:outbox-publish
 
-    php artisan furaia:expire-holds
+   The FakeRailAdapter submits the instruction and moves it to `SUBMITTED`.
 
-## Invariants
+3. Send a signed callback:
+
+        POST /api/v1/webhooks/fake
+
+   HMAC-SHA256 over `timestamp.body`. Signature header `X-Fake-Signature`,
+   key id `X-Fake-Signature-Kid`, timestamp `X-Fake-Timestamp`.
+
+4. Settle or fail. PT-06 on success. PT-07 on failure.
+
+## Invariants enforced by tests
 
 - Every posted journal balances by currency and legal entity.
-- Runtime role cannot UPDATE or DELETE posted journals or journal lines.
+- Runtime role cannot `UPDATE` or `DELETE` posted journals or journal lines.
 - Runtime role cannot write `account_balances` directly.
 - Concurrent same-key requests produce a single journal.
 - Concurrent distinct-key debits against a depleted balance produce exactly one success.
-- Provider UNKNOWN outcomes block hold expiry.
+- Provider `UNKNOWN` outcomes block hold expiry.
 - Duplicate webhook event IDs are deduplicated.
 - Conflicting callbacks open `EXCEPTION` and preserve both events.
 - Outbox at-least-once with inbox dedup and dead-letter after max attempts.
+- Every response carries `X-Request-Id`; incoming request ids are validated.
+- Every route has a contract test.
+
+## Runtime roles
+
+- `furaia_migrator` — owns the schema, runs migrations, owns `post_journal`.
+- `furaia_app` — runtime role; no direct DML on posted ledger tables.
 
 ## Documentation
 
-- `docs/adr/` — architecture decision records
-- `docs/runbooks/` — incident runbooks (to be written as the system grows)
-
-## Postgres roles
-
-- `furaia_migrator` — owns schema, runs migrations, owns `post_journal`
-- `furaia_app` — runtime role; no direct DML on posted ledger tables
+- `docs/adr/` — architecture decision records.
+- `docs/runbooks/` — operational runbooks.
 
 ## Non-negotiables
 
@@ -101,3 +133,4 @@ Expire stale holds:
 - Every external result is authenticated, deduplicated, and reconciled.
 - An ambiguous rail timeout is `UNKNOWN`.
 - Money writes fail closed if ledger, idempotency, or policy is unavailable.
+- No AI output can post a journal, change a limit, or approve KYC.
