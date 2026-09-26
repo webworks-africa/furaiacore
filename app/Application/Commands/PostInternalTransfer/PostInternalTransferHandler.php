@@ -8,6 +8,9 @@ use Domain\Accounts\Enums\Side;
 use Domain\Accounts\Models\Account;
 use Domain\Audit\Contracts\AuditSink;
 use Domain\Audit\Contracts\OutboxPublisher;
+use Domain\Errors\IdempotencyConflictException;
+use Domain\Errors\InsufficientFundsException;
+use Domain\Errors\ResourceNotFoundException;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\DTO\JournalDraft;
 use Domain\Ledger\DTO\JournalDraftLine;
@@ -17,7 +20,6 @@ use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Enums\IdempotencyStatus;
 use Domain\Transactions\Enums\OperationKind;
 use Domain\Transactions\Enums\OperationState;
-use Domain\Transactions\Models\IdempotencyClaim;
 use Domain\Transactions\Models\Operation;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -44,12 +46,7 @@ final class PostInternalTransferHandler
             );
 
             if ($claim->fingerprint !== $command->idempotencyFingerprint) {
-                return new PostInternalTransferResult(409, [
-                    'error' => [
-                        'code' => 'IDEMPOTENCY_CONFLICT',
-                        'message' => 'Same idempotency key used with a different payload.',
-                    ],
-                ]);
+                throw new IdempotencyConflictException('Same idempotency key used with a different payload.');
             }
 
             if ($claim->status === IdempotencyStatus::FINAL && $claim->http_status !== null) {
@@ -71,7 +68,7 @@ final class PostInternalTransferHandler
             );
 
             if ($source === null) {
-                return $this->reject($claim, $command, 'RESOURCE_NOT_FOUND', 'Source account not usable.');
+                throw new ResourceNotFoundException('Source account not usable.');
             }
 
             $destination = Account::query()
@@ -82,7 +79,7 @@ final class PostInternalTransferHandler
                 ->first();
 
             if ($destination === null) {
-                return $this->reject($claim, $command, 'RESOURCE_NOT_FOUND', 'Destination account not usable.');
+                throw new ResourceNotFoundException('Destination account not usable.');
             }
 
             $operation = Operation::create([
@@ -121,13 +118,7 @@ final class PostInternalTransferHandler
                 $operation->version = $operation->version + 1;
                 $operation->save();
 
-                return $this->reject(
-                    $claim,
-                    $command,
-                    'INSUFFICIENT_AVAILABLE_FUNDS',
-                    $e->getMessage(),
-                    $operation->id,
-                );
+                throw new InsufficientFundsException('Insufficient available funds.');
             }
 
             DB::table('journals')
@@ -184,46 +175,5 @@ final class PostInternalTransferHandler
 
             return new PostInternalTransferResult(201, $response);
         });
-    }
-
-    private function reject(
-        IdempotencyClaim $claim,
-        PostInternalTransferCommand $command,
-        string $code,
-        string $message,
-        ?string $operationId = null,
-    ): PostInternalTransferResult {
-        $body = [
-            'error' => [
-                'code' => $code,
-                'message' => $message,
-                'retryable' => false,
-            ],
-        ];
-
-        $status = match ($code) {
-            'RESOURCE_NOT_FOUND' => 404,
-            'INSUFFICIENT_AVAILABLE_FUNDS' => 422,
-            default => 422,
-        };
-
-        $this->audit->append(
-            eventType: 'operation.rejected',
-            actorKind: 'CUSTOMER',
-            actorId: $command->principalId,
-            resourceKind: 'operation',
-            resourceId: $operationId,
-            requestId: null,
-            outcome: 'REJECTED',
-            redactedMetadata: [
-                'code' => $code,
-                'amount_minor' => $command->amountMinor,
-                'currency' => $command->currency,
-            ],
-        );
-
-        $this->idempotency->finalize($claim, $status, $body, $operationId);
-
-        return new PostInternalTransferResult($status, $body);
     }
 }

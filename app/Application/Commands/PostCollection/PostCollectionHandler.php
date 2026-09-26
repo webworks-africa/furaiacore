@@ -7,6 +7,8 @@ namespace Application\Commands\PostCollection;
 use Domain\Accounts\Models\Account;
 use Domain\Audit\Contracts\AuditSink;
 use Domain\Audit\Contracts\OutboxPublisher;
+use Domain\Errors\IdempotencyConflictException;
+use Domain\Errors\ResourceNotFoundException;
 use Domain\Rail\Enums\InstructionState;
 use Domain\Rail\Enums\RailDirection;
 use Domain\Rail\Models\RailInstruction;
@@ -14,7 +16,6 @@ use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Enums\IdempotencyStatus;
 use Domain\Transactions\Enums\OperationKind;
 use Domain\Transactions\Enums\OperationState;
-use Domain\Transactions\Models\IdempotencyClaim;
 use Domain\Transactions\Models\Operation;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -39,12 +40,7 @@ final class PostCollectionHandler
             );
 
             if ($claim->fingerprint !== $command->idempotencyFingerprint) {
-                return new PostCollectionResult(409, [
-                    'error' => [
-                        'code' => 'IDEMPOTENCY_CONFLICT',
-                        'message' => 'Same idempotency key used with a different payload.',
-                    ],
-                ]);
+                throw new IdempotencyConflictException('Same idempotency key used with a different payload.');
             }
 
             if ($claim->status === IdempotencyStatus::FINAL && $claim->http_status !== null) {
@@ -68,7 +64,7 @@ final class PostCollectionHandler
                 ->first();
 
             if ($destination === null) {
-                return $this->reject($claim, $command, 'RESOURCE_NOT_FOUND', 'Destination account not usable.');
+                throw new ResourceNotFoundException('Destination account not usable.');
             }
 
             $operation = Operation::create([
@@ -150,40 +146,5 @@ final class PostCollectionHandler
 
             return new PostCollectionResult(202, $body);
         });
-    }
-
-    private function reject(
-        IdempotencyClaim $claim,
-        PostCollectionCommand $command,
-        string $code,
-        string $message,
-    ): PostCollectionResult {
-        $body = [
-            'error' => [
-                'code' => $code,
-                'message' => $message,
-                'retryable' => false,
-            ],
-        ];
-
-        $status = match ($code) {
-            'RESOURCE_NOT_FOUND' => 404,
-            default => 422,
-        };
-
-        $this->audit->append(
-            eventType: 'operation.rejected',
-            actorKind: 'CUSTOMER',
-            actorId: $command->principalId,
-            resourceKind: 'operation',
-            resourceId: null,
-            requestId: null,
-            outcome: 'REJECTED',
-            redactedMetadata: ['code' => $code],
-        );
-
-        $this->idempotency->finalize($claim, $status, $body, null);
-
-        return new PostCollectionResult($status, $body);
     }
 }

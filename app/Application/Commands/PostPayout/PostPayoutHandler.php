@@ -6,6 +6,9 @@ namespace Application\Commands\PostPayout;
 
 use Domain\Audit\Contracts\AuditSink;
 use Domain\Audit\Contracts\OutboxPublisher;
+use Domain\Errors\IdempotencyConflictException;
+use Domain\Errors\InsufficientFundsException;
+use Domain\Errors\ResourceNotFoundException;
 use Domain\Rail\Enums\InstructionState;
 use Domain\Rail\Enums\RailDirection;
 use Domain\Rail\Models\RailInstruction;
@@ -14,7 +17,6 @@ use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Enums\IdempotencyStatus;
 use Domain\Transactions\Enums\OperationKind;
 use Domain\Transactions\Enums\OperationState;
-use Domain\Transactions\Models\IdempotencyClaim;
 use Domain\Transactions\Models\Operation;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -40,12 +42,7 @@ final class PostPayoutHandler
             );
 
             if ($claim->fingerprint !== $command->idempotencyFingerprint) {
-                return new PostPayoutResult(409, [
-                    'error' => [
-                        'code' => 'IDEMPOTENCY_CONFLICT',
-                        'message' => 'Same idempotency key used with a different payload.',
-                    ],
-                ]);
+                throw new IdempotencyConflictException('Same idempotency key used with a different payload.');
             }
 
             if ($claim->status === IdempotencyStatus::FINAL && $claim->http_status !== null) {
@@ -67,7 +64,7 @@ final class PostPayoutHandler
             );
 
             if ($source === null) {
-                return $this->reject($claim, $command, 'RESOURCE_NOT_FOUND', 'Source account not usable.');
+                throw new ResourceNotFoundException('Source account not usable.');
             }
 
             $operation = Operation::create([
@@ -103,7 +100,22 @@ final class PostPayoutHandler
                     $operation->version = $operation->version + 1;
                     $operation->save();
 
-                    return $this->reject($claim, $command, 'INSUFFICIENT_AVAILABLE_FUNDS', 'Insufficient available funds.');
+                    $this->audit->append(
+                        eventType: 'operation.rejected',
+                        actorKind: 'CUSTOMER',
+                        actorId: $command->principalId,
+                        resourceKind: 'operation',
+                        resourceId: $operation->id,
+                        requestId: null,
+                        outcome: 'REJECTED',
+                        redactedMetadata: [
+                            'code' => 'INSUFFICIENT_AVAILABLE_FUNDS',
+                            'amount_minor' => $command->amountMinor,
+                            'currency' => $command->currency,
+                        ],
+                    );
+
+                    throw new InsufficientFundsException('Insufficient available funds.');
                 }
 
                 throw $e;
@@ -177,45 +189,5 @@ final class PostPayoutHandler
 
             return new PostPayoutResult(202, $body);
         });
-    }
-
-    private function reject(
-        IdempotencyClaim $claim,
-        PostPayoutCommand $command,
-        string $code,
-        string $message,
-    ): PostPayoutResult {
-        $body = [
-            'error' => [
-                'code' => $code,
-                'message' => $message,
-                'retryable' => false,
-            ],
-        ];
-
-        $status = match ($code) {
-            'RESOURCE_NOT_FOUND' => 404,
-            'INSUFFICIENT_AVAILABLE_FUNDS' => 422,
-            default => 422,
-        };
-
-        $this->audit->append(
-            eventType: 'operation.rejected',
-            actorKind: 'CUSTOMER',
-            actorId: $command->principalId,
-            resourceKind: 'operation',
-            resourceId: null,
-            requestId: null,
-            outcome: 'REJECTED',
-            redactedMetadata: [
-                'code' => $code,
-                'amount_minor' => $command->amountMinor,
-                'currency' => $command->currency,
-            ],
-        );
-
-        $this->idempotency->finalize($claim, $status, $body, null);
-
-        return new PostPayoutResult($status, $body);
     }
 }

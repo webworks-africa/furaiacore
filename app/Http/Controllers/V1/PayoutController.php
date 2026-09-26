@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\V1;
 
+use App\Http\Errors\ErrorResponder;
 use App\Http\Requests\V1\PayoutRequest;
 use Application\Commands\PostPayout\PostPayoutCommand;
 use Application\Commands\PostPayout\PostPayoutHandler;
 use Domain\Identity\Models\LegalEntity;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 
 final class PayoutController
 {
@@ -20,16 +20,12 @@ final class PayoutController
         $idempotencyKey = (string) $request->header('Idempotency-Key', '');
 
         if ($idempotencyKey === '') {
-            return new JsonResponse([
-                'error' => [
-                    'code' => 'INVALID_REQUEST',
-                    'message' => 'Idempotency-Key header is required.',
-                    'request_id' => (string) Str::uuid(),
-                    'retryable' => false,
-                    'operation_id' => null,
-                    'details' => [],
-                ],
-            ], 400);
+            return ErrorResponder::respond(
+                code: 'INVALID_REQUEST',
+                message: 'Idempotency-Key header is required.',
+                httpStatus: 400,
+                requestId: (string) $request->attributes->get('request_id'),
+            );
         }
 
         $fingerprint = hash('sha256', json_encode([
@@ -63,8 +59,6 @@ final class PayoutController
         if ($result->replayed) {
             $response->headers->set('Idempotent-Replayed', 'true');
         }
-
-        $response->headers->set('X-Request-Id', (string) Str::uuid());
 
         return $response;
     }

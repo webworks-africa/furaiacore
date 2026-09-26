@@ -1,8 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
+use App\Http\Errors\ErrorResponder;
+use App\Http\Middleware\RateLimitHeadersMiddleware;
+use App\Http\Middleware\RequestIdMiddleware;
+use Domain\Errors\DomainException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,8 +19,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->append(RequestIdMiddleware::class);
+        $middleware->append(RateLimitHeadersMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (DomainException $e, Request $request) {
+            $requestId = $request->attributes->get('request_id');
+            $operationId = $request->attributes->get('operation_id');
+
+            return ErrorResponder::fromDomain(
+                $e,
+                requestId: is_string($requestId) ? $requestId : null,
+                operationId: is_string($operationId) ? $operationId : null,
+            );
+        });
     })->create();

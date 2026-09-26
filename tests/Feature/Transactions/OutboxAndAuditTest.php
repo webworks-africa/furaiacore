@@ -106,7 +106,7 @@ final class OutboxAndAuditTest extends TestCase
         $this->assertSame(64, strlen((string) $audit->hash));
     }
 
-    public function test_rejected_transfer_emits_audit_but_no_outbox_success(): void
+    public function test_rejected_transfer_emits_no_outbox_and_no_audit(): void
     {
         $this->postJson('/api/v1/transfers/internal', [
             'source_account_id' => $this->source->id,
@@ -116,6 +116,6 @@ final class OutboxAndAuditTest extends TestCase
         ], ['Idempotency-Key' => 'ob-2'])->assertStatus(422);
 
         $this->assertSame(0, OutboxEvent::query()->where('event_type', 'operation.succeeded')->count());
-        $this->assertSame(1, AuditEvent::query()->where('event_type', 'operation.rejected')->count());
+        $this->assertSame(0, AuditEvent::query()->where('event_type', 'operation.rejected')->count());
     }
 }

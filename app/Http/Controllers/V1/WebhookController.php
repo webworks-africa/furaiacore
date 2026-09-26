@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\V1;
 
+use App\Http\Errors\ErrorResponder;
 use Domain\Rail\DTO\RawCallback;
 use Domain\Rail\Exceptions\CallbackVerificationException;
 use Domain\Rail\Services\RailCallbackIngestor;
@@ -33,12 +34,12 @@ final class WebhookController
         try {
             $event = $ingestor->ingest($provider, $callback);
         } catch (CallbackVerificationException $e) {
-            return new JsonResponse([
-                'error' => [
-                    'code' => 'SIGNATURE_INVALID',
-                    'message' => $e->getMessage(),
-                ],
-            ], 401);
+            return ErrorResponder::respond(
+                code: 'SIGNATURE_INVALID',
+                message: $e->getMessage(),
+                httpStatus: 401,
+                requestId: (string) $request->attributes->get('request_id'),
+            );
         }
 
         return new JsonResponse([
