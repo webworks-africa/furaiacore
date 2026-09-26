@@ -127,6 +127,9 @@ final class RailSubmitConsumer
 
     private function postDispatch(RailInstruction $instruction): void
     {
+        if ($instruction->direction !== RailDirection::OUT) {
+            return;
+        }
         /** @var Operation $operation */
         $operation = Operation::query()->lockForUpdate()->findOrFail($instruction->operation_id);
 

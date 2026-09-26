@@ -77,6 +77,8 @@ final class RailCallbackIngestor
         $instruction->last_provider_state = $eventType;
 
         switch ($eventType) {
+            // ---- Payout (OUT) events ----
+
             case 'payout.succeeded':
                 if ($instruction->state === InstructionState::CONFIRMED_SUCCESS) {
                     return;
@@ -88,7 +90,7 @@ final class RailCallbackIngestor
 
                     return;
                 }
-                $this->postSettlementSuccess($instruction);
+                $this->postPayoutSettled($instruction);
                 $instruction->state = InstructionState::CONFIRMED_SUCCESS;
                 $instruction->version++;
                 $instruction->save();
@@ -106,7 +108,7 @@ final class RailCallbackIngestor
 
                     return;
                 }
-                $this->postSettlementFailure($instruction);
+                $this->postPayoutFailed($instruction);
                 $instruction->state = InstructionState::CONFIRMED_FAILURE;
                 $instruction->version++;
                 $instruction->save();
@@ -119,12 +121,38 @@ final class RailCallbackIngestor
                 $instruction->save();
 
                 return;
+
+                // ---- Collection (IN) events ----
+
+            case 'collection.received':
+                if ($instruction->state === InstructionState::CONFIRMED_SUCCESS) {
+                    return;
+                }
+                $this->postCollectionReceived($instruction);
+                $instruction->state = InstructionState::SUBMITTED;
+                $instruction->version++;
+                $instruction->save();
+
+                return;
+
+            case 'collection.settled':
+                if ($instruction->state === InstructionState::CONFIRMED_SUCCESS) {
+                    return;
+                }
+                $this->postCollectionSettled($instruction);
+                $instruction->state = InstructionState::CONFIRMED_SUCCESS;
+                $instruction->version++;
+                $instruction->save();
+
+                return;
         }
 
         throw new \RuntimeException('Unrecognised event type: '.$eventType);
     }
 
-    private function postSettlementSuccess(RailInstruction $instruction): void
+    // ---- Payout posting helpers ----
+
+    private function postPayoutSettled(RailInstruction $instruction): void
     {
         /** @var Operation $operation */
         $operation = Operation::query()->lockForUpdate()->findOrFail($instruction->operation_id);
@@ -158,7 +186,7 @@ final class RailCallbackIngestor
         $operation->save();
     }
 
-    private function postSettlementFailure(RailInstruction $instruction): void
+    private function postPayoutFailed(RailInstruction $instruction): void
     {
         /** @var Operation $operation */
         $operation = Operation::query()->lockForUpdate()->findOrFail($instruction->operation_id);
@@ -170,8 +198,7 @@ final class RailCallbackIngestor
 
         $customer = Account::query()->findOrFail($operation->source_account_id);
 
-        // PT-07: payout clearing liability -> customer liability (reversal
-        // of PT-05). Restores the customer balance.
+        // PT-07: payout clearing liability -> customer liability (reverses PT-05)
         $this->posting->post(new JournalDraft(
             eventId: Uuid::v7()->toRfc4122(),
             legalEntityId: $operation->legal_entity_id,
@@ -186,6 +213,73 @@ final class RailCallbackIngestor
         ));
 
         $operation->state = OperationState::FAILED;
+        $operation->version = $operation->version + 1;
+        $operation->save();
+    }
+
+    // ---- Collection posting helpers ----
+
+    private function postCollectionReceived(RailInstruction $instruction): void
+    {
+        /** @var Operation $operation */
+        $operation = Operation::query()->lockForUpdate()->findOrFail($instruction->operation_id);
+
+        $railReceivable = Account::query()
+            ->where('code', '1100')
+            ->where('legal_entity_id', $operation->legal_entity_id)
+            ->firstOrFail();
+
+        $customer = Account::query()->findOrFail($operation->destination_account_id);
+
+        // PT-03: rail receivable debit, customer liability credit
+        $this->posting->post(new JournalDraft(
+            eventId: Uuid::v7()->toRfc4122(),
+            legalEntityId: $operation->legal_entity_id,
+            currency: $operation->currency,
+            postingKind: 'PT-03',
+            reasonCode: 'COLLECTION_RECEIVED',
+            occurredAt: new \DateTimeImmutable('now'),
+            lines: [
+                new JournalDraftLine($railReceivable->id, Side::DEBIT, $instruction->amount_minor, 1),
+                new JournalDraftLine($customer->id, Side::CREDIT, $instruction->amount_minor, 2),
+            ],
+        ));
+
+        $operation->state = OperationState::SUBMITTED;
+        $operation->version = $operation->version + 1;
+        $operation->save();
+    }
+
+    private function postCollectionSettled(RailInstruction $instruction): void
+    {
+        /** @var Operation $operation */
+        $operation = Operation::query()->lockForUpdate()->findOrFail($instruction->operation_id);
+
+        $safeguarding = Account::query()
+            ->where('code', '1000')
+            ->where('legal_entity_id', $operation->legal_entity_id)
+            ->firstOrFail();
+
+        $railReceivable = Account::query()
+            ->where('code', '1100')
+            ->where('legal_entity_id', $operation->legal_entity_id)
+            ->firstOrFail();
+
+        // PT-04: safeguarding cash debit, rail receivable credit
+        $this->posting->post(new JournalDraft(
+            eventId: Uuid::v7()->toRfc4122(),
+            legalEntityId: $operation->legal_entity_id,
+            currency: $operation->currency,
+            postingKind: 'PT-04',
+            reasonCode: 'COLLECTION_SETTLED',
+            occurredAt: new \DateTimeImmutable('now'),
+            lines: [
+                new JournalDraftLine($safeguarding->id, Side::DEBIT, $instruction->amount_minor, 1),
+                new JournalDraftLine($railReceivable->id, Side::CREDIT, $instruction->amount_minor, 2),
+            ],
+        ));
+
+        $operation->state = OperationState::SUCCEEDED;
         $operation->version = $operation->version + 1;
         $operation->save();
     }

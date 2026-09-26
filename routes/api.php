@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\V1\AccountController;
+use App\Http\Controllers\V1\CollectionController;
 use App\Http\Controllers\V1\InternalTransferController;
 use App\Http\Controllers\V1\OperationController;
 use App\Http\Controllers\V1\PayoutController;
@@ -19,4 +20,5 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/operations/{id}', [OperationController::class, 'show']);
     Route::post('/payouts', PayoutController::class);
     Route::post('/webhooks/{provider}', WebhookController::class);
+    Route::post('/collections', CollectionController::class);
 });
