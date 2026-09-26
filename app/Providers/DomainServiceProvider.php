@@ -16,6 +16,11 @@ use Domain\Audit\Services\PostgresOutboxPublisher;
 use Domain\Audit\Services\PostgresOutboxWorker;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\Services\PostgresPostingGateway;
+use Domain\Rail\Contracts\CallbackVerifier;
+use Domain\Rail\Contracts\RailAdapter;
+use Domain\Rail\Scenarios\RailScenarioStore;
+use Domain\Rail\Services\FakeRailAdapter;
+use Domain\Rail\Services\HmacCallbackVerifier;
 use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
@@ -34,6 +39,16 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(InboxStore::class, PostgresInboxStore::class);
         $this->app->singleton(OutboxConsumer::class, LogOutboxConsumer::class);
         $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
+
+        $this->app->singleton(RailScenarioStore::class);
+        $this->app->singleton(CallbackVerifier::class, function (): HmacCallbackVerifier {
+            /** @var array<string, string> $keys */
+            $keys = config('rail.fake_keys', []);
+            $skew = (int) config('rail.max_skew_seconds', 300);
+
+            return new HmacCallbackVerifier($keys, $skew);
+        });
+        $this->app->singleton(RailAdapter::class, FakeRailAdapter::class);
     }
 
     public function boot(): void
