@@ -157,4 +157,51 @@ final class InternalTransferTest extends TestCase
         $this->assertSame(0, $dstBalance->posted_minor);
         $this->assertSame(0, Journal::query()->where('posting_kind', 'PT-01')->count());
     }
+
+        public function test_concurrent_distinct_keys_do_not_overdraw_source(): void
+    {
+        // Drain the source to 10_000 exactly.
+        $this->submitTransfer('drain', 490_000)->assertStatus(201);
+
+        $responses = [];
+
+        for ($i = 0; $i < 10; $i++) {
+            $responses[] = $this->submitTransfer('concurrent-'.$i, 10_000, 'concurrent-ref-'.$i);
+        }
+
+        $successes = array_filter($responses, fn ($r) => $r->status() === 201);
+        $insufficient = array_filter($responses, fn ($r) => $r->status() === 422);
+
+        $this->assertCount(1, $successes, 'Exactly one transfer must succeed.');
+        $this->assertCount(9, $insufficient, 'Nine must be rejected as INSUFFICIENT_AVAILABLE_FUNDS.');
+
+        $srcBalance = \Domain\Accounts\Models\AccountBalance::query()
+            ->where('account_id', $this->source->id)
+            ->firstOrFail();
+
+        $this->assertSame(0, $srcBalance->posted_minor);
+    }
+        public function test_concurrent_same_key_requests_yield_single_journal(): void
+    {
+        $responses = [];
+
+        for ($i = 0; $i < 20; $i++) {
+            $responses[] = $this->submitTransfer('same-key-shared', 1_000, 'ref-shared');
+        }
+
+        $journalCount = Journal::query()->where('posting_kind', 'PT-01')->count();
+        $this->assertSame(1, $journalCount, 'Only one journal must be posted.');
+
+        $firstBody = $responses[0]->json();
+        foreach ($responses as $r) {
+            $this->assertSame(201, $r->status());
+            $this->assertSame($firstBody['id'], $r->json('id'));
+        }
+
+        $srcBalance = AccountBalance::query()->where('account_id', $this->source->id)->firstOrFail();
+        $dstBalance = AccountBalance::query()->where('account_id', $this->destination->id)->firstOrFail();
+
+        $this->assertSame(499_000, $srcBalance->posted_minor);
+        $this->assertSame(1_000, $dstBalance->posted_minor);
+    }
 }
