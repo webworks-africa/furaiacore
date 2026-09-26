@@ -9,7 +9,7 @@ use Domain\Audit\Contracts\InboxStore;
 use Domain\Audit\Contracts\OutboxConsumer;
 use Domain\Audit\Contracts\OutboxPublisher;
 use Domain\Audit\Contracts\OutboxWorker;
-use Domain\Audit\Services\LogOutboxConsumer;
+use Domain\Audit\Services\DispatchingOutboxConsumer;
 use Domain\Audit\Services\PostgresAuditSink;
 use Domain\Audit\Services\PostgresInboxStore;
 use Domain\Audit\Services\PostgresOutboxPublisher;
@@ -21,6 +21,8 @@ use Domain\Rail\Contracts\RailAdapter;
 use Domain\Rail\Scenarios\RailScenarioStore;
 use Domain\Rail\Services\FakeRailAdapter;
 use Domain\Rail\Services\HmacCallbackVerifier;
+use Domain\Rail\Services\RailCallbackIngestor;
+use Domain\Rail\Services\RailSubmitConsumer;
 use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
@@ -34,13 +36,13 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(PostingGateway::class, PostgresPostingGateway::class);
         $this->app->singleton(IdempotencyStore::class, PostgresIdempotencyStore::class);
         $this->app->singleton(BalanceGateway::class, PostgresBalanceGateway::class);
+
         $this->app->singleton(AuditSink::class, PostgresAuditSink::class);
         $this->app->singleton(OutboxPublisher::class, PostgresOutboxPublisher::class);
         $this->app->singleton(InboxStore::class, PostgresInboxStore::class);
-        $this->app->singleton(OutboxConsumer::class, LogOutboxConsumer::class);
-        $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
 
         $this->app->singleton(RailScenarioStore::class);
+
         $this->app->singleton(CallbackVerifier::class, function (): HmacCallbackVerifier {
             /** @var array<string, string> $keys */
             $keys = config('rail.fake_keys', []);
@@ -48,7 +50,13 @@ final class DomainServiceProvider extends ServiceProvider
 
             return new HmacCallbackVerifier($keys, $skew);
         });
+
         $this->app->singleton(RailAdapter::class, FakeRailAdapter::class);
+        $this->app->singleton(RailSubmitConsumer::class);
+        $this->app->singleton(RailCallbackIngestor::class);
+
+        $this->app->singleton(OutboxConsumer::class, DispatchingOutboxConsumer::class);
+        $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
     }
 
     public function boot(): void
