@@ -16,16 +16,24 @@ final class DailyReconciliationCommand extends Command
 
     public function handle(DailyReconciliationService $service): int
     {
+        $le = LegalEntity::query()->first();
+
+        if ($le === null) {
+            $this->error('No legal entity found. Run `php artisan db:seed --force` first.');
+
+            return self::FAILURE;
+        }
+
         $date = (string) ($this->option('date') ?: now()->subDay()->toDateString());
         $currency = (string) $this->option('currency');
-        $le = LegalEntity::query()->firstOrFail();
 
         $result = $service->compute($le->id, $currency, $date);
 
-        $this->table(
-            ['Field', 'Value'],
-            collect($result)->map(fn ($v, $k) => [$k, is_bool($v) ? ($v ? 'true' : 'false') : (string) $v])->values(),
-        );
+        $rows = [];
+        foreach ($result as $k => $v) {
+            $rows[] = [$k, is_bool($v) ? ($v ? 'true' : 'false') : (string) $v];
+        }
+        $this->table(['Field', 'Value'], $rows);
 
         return $result['reconciled'] ? self::SUCCESS : self::FAILURE;
     }

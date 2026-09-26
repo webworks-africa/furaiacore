@@ -11,14 +11,18 @@ class CurrencySeeder extends Seeder
 {
     public function run(): void
     {
-        Currency::updateOrCreate(
-            ['code' => 'KES'],
-            [
-                'exponent' => 2,
-                'enabled' => true,
-                'policy_version' => 'kes-v1',
-                'effective_at' => now(),
-            ],
-        );
+        $existing = Currency::query()->where('code', 'KES')->first();
+
+        if ($existing !== null) {
+            return;
+        }
+
+        Currency::create([
+            'code' => 'KES',
+            'exponent' => 2,
+            'enabled' => true,
+            'policy_version' => 'kes-v1',
+            'effective_at' => now(),
+        ]);
     }
 }

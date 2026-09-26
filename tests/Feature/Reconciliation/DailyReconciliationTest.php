@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Reconciliation;
 
+use Database\Seeders\ChartOfAccountsSeeder;
+use Database\Seeders\CurrencySeeder;
+use Database\Seeders\LegalEntitySeeder;
+use Domain\Accounts\Enums\Side;
 use Domain\Accounts\Models\Account;
 use Domain\Accounts\Models\AccountBalance;
-use Domain\Audit\Contracts\OutboxWorker;
 use Domain\Identity\Models\LegalEntity;
+use Domain\Ledger\Contracts\PostingGateway;
+use Domain\Ledger\DTO\JournalDraft;
+use Domain\Ledger\DTO\JournalDraftLine;
 use Domain\Reconciliation\Contracts\DailyReconciliationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\Uid\Uuid;
@@ -23,19 +29,16 @@ final class DailyReconciliationTest extends TestCase
 
     private Account $safeguarding;
 
-    private Account $revenue;
-
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->seed(\Database\Seeders\CurrencySeeder::class);
-        $this->seed(\Database\Seeders\LegalEntitySeeder::class);
-        $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class);
+        $this->seed(CurrencySeeder::class);
+        $this->seed(LegalEntitySeeder::class);
+        $this->seed(ChartOfAccountsSeeder::class);
 
         $this->le = LegalEntity::query()->firstOrFail();
         $this->safeguarding = Account::query()->where('code', '1000')->firstOrFail();
-        $this->revenue = Account::query()->where('code', '4000')->firstOrFail();
 
         $this->customer = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
@@ -61,8 +64,8 @@ final class DailyReconciliationTest extends TestCase
 
     private function postFiat(int $amount): void
     {
-        $gateway = app(\Domain\Ledger\Contracts\PostingGateway::class);
-        $gateway->post(new \Domain\Ledger\DTO\JournalDraft(
+        $gateway = app(PostingGateway::class);
+        $gateway->post(new JournalDraft(
             eventId: Uuid::v7()->toRfc4122(),
             legalEntityId: $this->le->id,
             currency: 'KES',
@@ -70,8 +73,8 @@ final class DailyReconciliationTest extends TestCase
             reasonCode: 'SEED',
             occurredAt: new \DateTimeImmutable('now'),
             lines: [
-                new \Domain\Ledger\DTO\JournalDraftLine($this->safeguarding->id, \Domain\Accounts\Enums\Side::DEBIT, $amount, 1),
-                new \Domain\Ledger\DTO\JournalDraftLine($this->customer->id, \Domain\Accounts\Enums\Side::CREDIT, $amount, 2),
+                new JournalDraftLine($this->safeguarding->id, Side::DEBIT, $amount, 1),
+                new JournalDraftLine($this->customer->id, Side::CREDIT, $amount, 2),
             ],
         ));
     }

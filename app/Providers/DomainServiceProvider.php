@@ -23,14 +23,14 @@ use Domain\Rail\Services\FakeRailAdapter;
 use Domain\Rail\Services\HmacCallbackVerifier;
 use Domain\Rail\Services\RailCallbackIngestor;
 use Domain\Rail\Services\RailSubmitConsumer;
+use Domain\Reconciliation\Contracts\DailyReconciliationService;
 use Domain\Reconciliation\Contracts\ReconciliationEngine;
+use Domain\Reconciliation\Services\PostgresDailyReconciliationService;
 use Domain\Reconciliation\Services\PostgresReconciliationEngine;
 use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
 use Domain\Transactions\Services\PostgresIdempotencyStore;
-use Domain\Reconciliation\Contracts\DailyReconciliationService;
-use Domain\Reconciliation\Services\PostgresDailyReconciliationService;
 use Illuminate\Support\ServiceProvider;
 
 final class DomainServiceProvider extends ServiceProvider

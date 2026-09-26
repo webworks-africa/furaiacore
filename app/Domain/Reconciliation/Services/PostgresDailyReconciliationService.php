@@ -53,7 +53,7 @@ final class PostgresDailyReconciliationService implements DailyReconciliationSer
             ->where('j.legal_entity_id', $legalEntityId)
             ->where('j.currency', $currency)
             ->whereBetween('j.posted_at', [$startOfDay, $endOfDay])
-            ->selectRaw("coalesce(sum(l.amount_minor), 0) as total")
+            ->selectRaw('coalesce(sum(l.amount_minor), 0) as total')
             ->value('total');
 
         return [
