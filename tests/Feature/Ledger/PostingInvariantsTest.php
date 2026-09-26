@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Ledger;
 
+use Database\Seeders\ChartOfAccountsSeeder;
+use Database\Seeders\CurrencySeeder;
+use Database\Seeders\LegalEntitySeeder;
 use Domain\Accounts\Enums\Side;
 use Domain\Accounts\Models\Account;
 use Domain\Accounts\Models\AccountBalance;
@@ -13,6 +16,7 @@ use Domain\Ledger\DTO\JournalDraft;
 use Domain\Ledger\DTO\JournalDraftLine;
 use Domain\Ledger\Exceptions\JournalPostException;
 use Domain\Ledger\Models\Journal;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -34,9 +38,9 @@ final class PostingInvariantsTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(\Database\Seeders\CurrencySeeder::class);
-        $this->seed(\Database\Seeders\LegalEntitySeeder::class);
-        $this->seed(\Database\Seeders\ChartOfAccountsSeeder::class);
+        $this->seed(CurrencySeeder::class);
+        $this->seed(LegalEntitySeeder::class);
+        $this->seed(ChartOfAccountsSeeder::class);
 
         $this->le = LegalEntity::query()->firstOrFail();
 
@@ -92,7 +96,7 @@ final class PostingInvariantsTest extends TestCase
         ));
     }
 
-     public function test_L01_every_posted_journal_balances_by_currency(): void
+    public function test_l01_every_posted_journal_balances_by_currency(): void
     {
         $this->fund($this->customerA, 100_000);
 
@@ -118,7 +122,7 @@ final class PostingInvariantsTest extends TestCase
         $this->assertSame((int) $replay, $projection->posted_minor);
     }
 
-    public function test_L02_unbalanced_or_mismatched_journal_rolls_back(): void
+    public function test_l02_unbalanced_or_mismatched_journal_rolls_back(): void
     {
         $gateway = app(PostingGateway::class);
 
@@ -141,7 +145,7 @@ final class PostingInvariantsTest extends TestCase
         $this->assertSame(0, DB::table('journal_lines')->count());
     }
 
-       public function test_L03_overflow_amounts_rejected(): void
+    public function test_l03_overflow_amounts_rejected(): void
     {
         $gateway = app(PostingGateway::class);
 
@@ -163,40 +167,40 @@ final class PostingInvariantsTest extends TestCase
         ));
     }
 
-     public function test_L04_direct_dml_on_posted_journal_lines_is_denied_for_app_role(): void
+    public function test_l04_direct_dml_on_posted_journal_lines_is_denied_for_app_role(): void
     {
         $this->fund($this->customerA, 100_000);
 
         $appConn = DB::connection('pgsql_app');
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
 
         $appConn->table('journal_lines')->update(['amount_minor' => 9999]);
     }
 
-    public function test_L04b_direct_dml_on_journals_is_denied_for_app_role(): void
+    public function test_l04b_direct_dml_on_journals_is_denied_for_app_role(): void
     {
         $this->fund($this->customerA, 100_000);
 
         $appConn = DB::connection('pgsql_app');
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
 
         $appConn->table('journals')->update(['status' => 'DRAFT']);
     }
 
-    public function test_L04c_app_role_cannot_write_account_balances_directly(): void
+    public function test_l04c_app_role_cannot_write_account_balances_directly(): void
     {
         $this->fund($this->customerA, 100_000);
 
         $appConn = DB::connection('pgsql_app');
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
 
         $appConn->table('account_balances')->update(['posted_minor' => 0]);
     }
 
-    public function test_L05_second_reversal_denied(): void
+    public function test_l05_second_reversal_denied(): void
     {
         $gateway = app(PostingGateway::class);
 

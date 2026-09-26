@@ -1,9 +1,10 @@
 <?php
 
 use App\Providers\AppServiceProvider;
+use App\Providers\DomainServiceProvider;
 
 return [
     AppServiceProvider::class,
-    App\Providers\AppServiceProvider::class,
-    App\Providers\DomainServiceProvider::class,
+    AppServiceProvider::class,
+    DomainServiceProvider::class,
 ];
