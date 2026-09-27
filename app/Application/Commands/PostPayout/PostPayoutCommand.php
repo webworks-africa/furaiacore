@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Application\Commands\PostPayout;
 
+use Domain\Identity\ValueObjects\SandboxPrincipal;
+
 final readonly class PostPayoutCommand
 {
     /**
      * @param  array<string, mixed>  $destination
      */
     public function __construct(
-        public string $principalId,
-        public string $tenantId,
+        public SandboxPrincipal $principal,
         public string $legalEntityId,
         public string $sourceAccountId,
         public string $currency,

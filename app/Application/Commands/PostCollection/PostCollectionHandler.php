@@ -31,7 +31,7 @@ final class PostCollectionHandler
     public function handle(PostCollectionCommand $command): PostCollectionResult
     {
         return DB::transaction(function () use ($command): PostCollectionResult {
-            $scope = $command->tenantId.'|'.$command->principalId.'|POST|/v1/collections';
+            $scope = $command->principal->tenantId.'|'.$command->principal->subjectId.'|POST|/v1/collections';
 
             $claim = $this->idempotency->claim(
                 scope: $scope,
@@ -58,8 +58,9 @@ final class PostCollectionHandler
                 ->where('id', $command->destinationAccountId)
                 ->where('legal_entity_id', $command->legalEntityId)
                 ->where('currency', $command->currency)
+                ->where('tenant_id', $command->principal->tenantId)
                 ->where('owner_kind', 'CUSTOMER')
-                ->where('owner_id', $command->principalId)
+                ->where('owner_id', $command->principal->subjectId)
                 ->where('state', 'OPEN')
                 ->first();
 
@@ -70,8 +71,8 @@ final class PostCollectionHandler
             $operation = Operation::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'kind' => OperationKind::COLLECTION,
-                'principal_id' => $command->principalId,
-                'tenant_id' => $command->tenantId,
+                'principal_id' => $command->principal->subjectId,
+                'tenant_id' => $command->principal->tenantId,
                 'legal_entity_id' => $command->legalEntityId,
                 'source_account_id' => null,
                 'destination_account_id' => $destination->id,
@@ -119,7 +120,7 @@ final class PostCollectionHandler
             $this->audit->append(
                 eventType: 'operation.received',
                 actorKind: 'CUSTOMER',
-                actorId: $command->principalId,
+                actorId: $command->principal->subjectId,
                 resourceKind: 'operation',
                 resourceId: $operation->id,
                 requestId: null,

@@ -33,7 +33,7 @@ final class PostPayoutHandler
     public function handle(PostPayoutCommand $command): PostPayoutResult
     {
         return DB::transaction(function () use ($command): PostPayoutResult {
-            $scope = $command->tenantId.'|'.$command->principalId.'|POST|/v1/payouts';
+            $scope = $command->principal->tenantId.'|'.$command->principal->subjectId.'|POST|/v1/payouts';
 
             $claim = $this->idempotency->claim(
                 scope: $scope,
@@ -57,10 +57,11 @@ final class PostPayoutHandler
             }
 
             $source = $this->balances->resolveSpendable(
-                $command->sourceAccountId,
-                $command->legalEntityId,
-                $command->currency,
-                $command->principalId,
+                accountId: $command->sourceAccountId,
+                legalEntityId: $command->legalEntityId,
+                currency: $command->currency,
+                ownerId: $command->principal->subjectId,
+                tenantId: $command->principal->tenantId,
             );
 
             if ($source === null) {
@@ -70,8 +71,8 @@ final class PostPayoutHandler
             $operation = Operation::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'kind' => OperationKind::PAYOUT,
-                'principal_id' => $command->principalId,
-                'tenant_id' => $command->tenantId,
+                'principal_id' => $command->principal->subjectId,
+                'tenant_id' => $command->principal->tenantId,
                 'legal_entity_id' => $command->legalEntityId,
                 'source_account_id' => $source->id,
                 'destination_account_id' => null,
@@ -99,21 +100,6 @@ final class PostPayoutHandler
                     $operation->state = OperationState::REJECTED;
                     $operation->version = $operation->version + 1;
                     $operation->save();
-
-                    $this->audit->append(
-                        eventType: 'operation.rejected',
-                        actorKind: 'CUSTOMER',
-                        actorId: $command->principalId,
-                        resourceKind: 'operation',
-                        resourceId: $operation->id,
-                        requestId: null,
-                        outcome: 'REJECTED',
-                        redactedMetadata: [
-                            'code' => 'INSUFFICIENT_AVAILABLE_FUNDS',
-                            'amount_minor' => $command->amountMinor,
-                            'currency' => $command->currency,
-                        ],
-                    );
 
                     throw new InsufficientFundsException('Insufficient available funds.');
                 }
@@ -161,7 +147,7 @@ final class PostPayoutHandler
             $this->audit->append(
                 eventType: 'operation.reserved',
                 actorKind: 'CUSTOMER',
-                actorId: $command->principalId,
+                actorId: $command->principal->subjectId,
                 resourceKind: 'operation',
                 resourceId: $operation->id,
                 requestId: null,

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Application\Commands\PostInternalTransfer;
 
+use Domain\Identity\ValueObjects\SandboxPrincipal;
+
 final readonly class PostInternalTransferCommand
 {
     public function __construct(
-        public string $principalId,
-        public string $tenantId,
+        public SandboxPrincipal $principal,
         public string $legalEntityId,
         public string $sourceAccountId,
         public string $destinationAccountId,

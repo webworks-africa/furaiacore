@@ -9,6 +9,7 @@ use App\Http\Requests\V1\PayoutRequest;
 use Application\Commands\PostPayout\PostPayoutCommand;
 use Application\Commands\PostPayout\PostPayoutHandler;
 use Domain\Identity\Models\LegalEntity;
+use Domain\Identity\ValueObjects\SandboxPrincipal;
 use Illuminate\Http\JsonResponse;
 
 final class PayoutController
@@ -17,6 +18,17 @@ final class PayoutController
         PayoutRequest $request,
         PostPayoutHandler $handler,
     ): JsonResponse {
+        $principal = $request->attributes->get('principal');
+
+        if (! $principal instanceof SandboxPrincipal) {
+            return ErrorResponder::respond(
+                code: 'UNAUTHENTICATED',
+                message: 'Authenticated principal required.',
+                httpStatus: 401,
+                requestId: (string) $request->attributes->get('request_id'),
+            );
+        }
+
         $idempotencyKey = (string) $request->header('Idempotency-Key', '');
 
         if ($idempotencyKey === '') {
@@ -29,8 +41,8 @@ final class PayoutController
         }
 
         $fingerprint = hash('sha256', json_encode([
-            'principal' => '00000000-0000-7000-8000-000000000001',
-            'tenant' => '00000000-0000-7000-8000-000000000002',
+            'principal' => $principal->subjectId,
+            'tenant' => $principal->tenantId,
             'method' => 'POST',
             'route' => '/v1/payouts',
             'body' => $request->validated(),
@@ -39,8 +51,7 @@ final class PayoutController
         $le = LegalEntity::query()->firstOrFail();
 
         $command = new PostPayoutCommand(
-            principalId: '00000000-0000-7000-8000-000000000001',
-            tenantId: '00000000-0000-7000-8000-000000000002',
+            principal: $principal,
             legalEntityId: $le->id,
             sourceAccountId: (string) $request->input('source_account_id'),
             currency: (string) $request->input('amount.currency'),

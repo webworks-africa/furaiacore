@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Application\Queries\GetStatement;
 
 use Domain\Accounts\Models\Account;
+use Domain\Identity\ValueObjects\SandboxPrincipal;
 use Illuminate\Support\Facades\DB;
 
 final class GetStatementHandler
@@ -13,9 +14,8 @@ final class GetStatementHandler
      * @return array{items: list<array<string, mixed>>, next_cursor: string|null}|null
      */
     public function handle(
-        string $tenantId,
+        SandboxPrincipal $principal,
         string $legalEntityId,
-        string $principalId,
         string $accountId,
         ?string $cursor,
         int $limit,
@@ -23,8 +23,9 @@ final class GetStatementHandler
         $account = Account::query()
             ->where('id', $accountId)
             ->where('legal_entity_id', $legalEntityId)
+            ->where('tenant_id', $principal->tenantId)
             ->where('owner_kind', 'CUSTOMER')
-            ->where('owner_id', $principalId)
+            ->where('owner_id', $principal->subjectId)
             ->first();
 
         if ($account === null) {

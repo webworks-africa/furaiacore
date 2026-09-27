@@ -16,7 +16,8 @@ final class GetOperationHandler
     {
         $operation = Operation::query()
             ->where('id', $query->operationId)
-            ->where('tenant_id', $query->tenantId)
+            ->where('tenant_id', $query->principal->tenantId)
+            ->where('principal_id', $query->principal->subjectId)
             ->first();
 
         if ($operation === null) {

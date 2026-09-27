@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Application\Queries\ListAccounts;
 
 use Domain\Accounts\Models\Account;
+use Domain\Identity\ValueObjects\SandboxPrincipal;
 use Illuminate\Support\Facades\DB;
 
 final class ListAccountsHandler
@@ -12,12 +13,13 @@ final class ListAccountsHandler
     /**
      * @return array{items: list<array<string, mixed>>}
      */
-    public function handle(string $tenantId, string $principalId, string $legalEntityId): array
+    public function handle(SandboxPrincipal $principal, string $legalEntityId): array
     {
         $rows = Account::query()
             ->where('legal_entity_id', $legalEntityId)
+            ->where('tenant_id', $principal->tenantId)
             ->where('owner_kind', 'CUSTOMER')
-            ->where('owner_id', $principalId)
+            ->where('owner_id', $principal->subjectId)
             ->orderBy('code')
             ->get();
 

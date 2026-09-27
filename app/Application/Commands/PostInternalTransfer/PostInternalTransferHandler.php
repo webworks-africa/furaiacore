@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Application\Commands\PostInternalTransfer;
 
 use Domain\Accounts\Enums\Side;
-use Domain\Accounts\Models\Account;
 use Domain\Audit\Contracts\AuditSink;
 use Domain\Audit\Contracts\OutboxPublisher;
 use Domain\Errors\IdempotencyConflictException;
@@ -37,7 +36,7 @@ final class PostInternalTransferHandler
     public function handle(PostInternalTransferCommand $command): PostInternalTransferResult
     {
         return DB::transaction(function () use ($command): PostInternalTransferResult {
-            $scope = $command->tenantId.'|'.$command->principalId.'|POST|/v1/transfers/internal';
+            $scope = $command->principal->tenantId.'|'.$command->principal->subjectId.'|POST|/v1/transfers/internal';
 
             $claim = $this->idempotency->claim(
                 scope: $scope,
@@ -61,22 +60,23 @@ final class PostInternalTransferHandler
             }
 
             $source = $this->balances->resolveSpendable(
-                $command->sourceAccountId,
-                $command->legalEntityId,
-                $command->currency,
-                $command->principalId,
+                accountId: $command->sourceAccountId,
+                legalEntityId: $command->legalEntityId,
+                currency: $command->currency,
+                ownerId: $command->principal->subjectId,
+                tenantId: $command->principal->tenantId,
             );
 
             if ($source === null) {
                 throw new ResourceNotFoundException('Source account not usable.');
             }
 
-            $destination = Account::query()
-                ->where('id', $command->destinationAccountId)
-                ->where('legal_entity_id', $command->legalEntityId)
-                ->where('currency', $command->currency)
-                ->where('state', 'OPEN')
-                ->first();
+            $destination = $this->balances->resolveCounterparty(
+                accountId: $command->destinationAccountId,
+                legalEntityId: $command->legalEntityId,
+                currency: $command->currency,
+                tenantId: $command->principal->tenantId,
+            );
 
             if ($destination === null) {
                 throw new ResourceNotFoundException('Destination account not usable.');
@@ -85,8 +85,8 @@ final class PostInternalTransferHandler
             $operation = Operation::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'kind' => OperationKind::INTERNAL_TRANSFER,
-                'principal_id' => $command->principalId,
-                'tenant_id' => $command->tenantId,
+                'principal_id' => $command->principal->subjectId,
+                'tenant_id' => $command->principal->tenantId,
                 'legal_entity_id' => $command->legalEntityId,
                 'source_account_id' => $source->id,
                 'destination_account_id' => $destination->id,
@@ -147,7 +147,7 @@ final class PostInternalTransferHandler
             $this->audit->append(
                 eventType: 'operation.succeeded',
                 actorKind: 'CUSTOMER',
-                actorId: $command->principalId,
+                actorId: $command->principal->subjectId,
                 resourceKind: 'operation',
                 resourceId: $operation->id,
                 requestId: null,

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Application\Queries\ListOperations;
 
 use Domain\Transactions\Models\Operation;
-use Illuminate\Database\Eloquent\Collection;
 
 final class ListOperationsHandler
 {
@@ -15,7 +14,8 @@ final class ListOperationsHandler
     public function handle(ListOperationsQuery $query): array
     {
         $builder = Operation::query()
-            ->where('tenant_id', $query->tenantId)
+            ->where('tenant_id', $query->principal->tenantId)
+            ->where('principal_id', $query->principal->subjectId)
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
@@ -41,17 +41,18 @@ final class ListOperationsHandler
             }
         }
 
-        /** @var Collection<int, Operation> $rows */
         $rows = $builder->limit($query->limit + 1)->get();
 
         $nextCursor = null;
         if ($rows->count() > $query->limit) {
-            /** @var Operation $last */
+            /** @var Operation|null $last */
             $last = $rows->pop();
-            $nextCursor = base64_encode(json_encode([
-                'created_at' => $last->created_at->toIso8601String(),
-                'id' => $last->id,
-            ], JSON_THROW_ON_ERROR));
+            if ($last !== null) {
+                $nextCursor = base64_encode(json_encode([
+                    'created_at' => $last->created_at->toIso8601String(),
+                    'id' => $last->id,
+                ], JSON_THROW_ON_ERROR));
+            }
         }
 
         $items = array_values($rows->map(function (Operation $op): array {

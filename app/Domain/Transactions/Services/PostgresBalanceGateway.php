@@ -20,14 +20,32 @@ final class PostgresBalanceGateway implements BalanceGateway
         string $legalEntityId,
         string $currency,
         string $ownerId,
+        string $tenantId,
     ): ?Account {
         return Account::query()
             ->where('id', $accountId)
             ->where('legal_entity_id', $legalEntityId)
             ->where('currency', $currency)
+            ->where('tenant_id', $tenantId)
             ->where('owner_id', $ownerId)
             ->where('class', AccountClass::LIABILITY->value)
             ->where('spendable', true)
+            ->where('state', AccountState::OPEN->value)
+            ->first();
+    }
+
+    public function resolveCounterparty(
+        string $accountId,
+        string $legalEntityId,
+        string $currency,
+        string $tenantId,
+    ): ?Account {
+        return Account::query()
+            ->where('id', $accountId)
+            ->where('legal_entity_id', $legalEntityId)
+            ->where('currency', $currency)
+            ->where('tenant_id', $tenantId)
+            ->where('class', AccountClass::LIABILITY->value)
             ->where('state', AccountState::OPEN->value)
             ->first();
     }
@@ -39,9 +57,6 @@ final class PostgresBalanceGateway implements BalanceGateway
         int $amountMinor,
         \DateTimeImmutable $expiresAt,
     ): Hold {
-        // Lock the source projection. Concurrent reserves on the same
-        // account serialize here.
-        /** @var object{posted_minor: int, reserved_minor: int}|null $row */
         $row = DB::table('account_balances')
             ->where('account_id', $accountId)
             ->lockForUpdate()
@@ -51,7 +66,10 @@ final class PostgresBalanceGateway implements BalanceGateway
             throw new \RuntimeException('Missing account projection.');
         }
 
-        $available = (int) $row->posted_minor - (int) $row->reserved_minor;
+        /** @var object{posted_minor: int|string, reserved_minor: int|string} $row */
+        $posted = (int) $row->posted_minor;
+        $reserved = (int) $row->reserved_minor;
+        $available = $posted - $reserved;
 
         if ($available < $amountMinor) {
             throw new \RuntimeException('INSUFFICIENT_AVAILABLE_FUNDS');
