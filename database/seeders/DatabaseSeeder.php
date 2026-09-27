@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             CurrencySeeder::class,
             LegalEntitySeeder::class,
             ChartOfAccountsSeeder::class,
+            StaffRoleSeeder::class,
         ]);
     }
 }

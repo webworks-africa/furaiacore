@@ -31,6 +31,10 @@
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
 
+        <env name="STAFF_AUTH_ENABLED" value="true"/>
+        <env name="STAFF_AUTH_DEFAULT_TTL_HOURS" value="8"/>
+        <env name="STAFF_AUTH_MAX_TTL_HOURS" value="24"/>
+
                 <env name="SANDBOX_AUTH_ENABLED" value="true"/>
         <env name="SANDBOX_AUTH_DEFAULT_TTL_HOURS" value="24"/>
         <env name="SANDBOX_AUTH_MAX_TTL_HOURS" value="72"/>

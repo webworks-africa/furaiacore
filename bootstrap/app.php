@@ -6,6 +6,7 @@ use App\Http\Errors\ErrorResponder;
 use App\Http\Middleware\RateLimitHeadersMiddleware;
 use App\Http\Middleware\RequestIdMiddleware;
 use App\Http\Middleware\SandboxAuthMiddleware;
+use App\Http\Middleware\StaffAuthMiddleware;
 use Domain\Errors\DomainException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'sandbox.auth' => SandboxAuthMiddleware::class,
+            'staff.auth' => StaffAuthMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

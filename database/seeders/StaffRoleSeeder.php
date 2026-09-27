@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Seeders;
+
+use Domain\Staff\Models\StaffRole;
+use Domain\Staff\Models\StaffRolePermission;
+use Illuminate\Database\Seeder;
+
+class StaffRoleSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $roles = [
+            'OPERATIONS_REVIEWER' => [
+                'label' => 'Operations reviewer',
+                'permissions' => [
+                    ['operation', 'VIEW'],
+                    ['operation', 'VIEW_EVIDENCE'],
+                    ['reconciliation_run', 'VIEW'],
+                    ['reconciliation_exception', 'VIEW'],
+                    ['reconciliation_exception', 'VIEW_EVIDENCE'],
+                ],
+            ],
+            'OPERATIONS_APPROVER' => [
+                'label' => 'Operations approver',
+                'permissions' => [
+                    ['operation', 'VIEW'],
+                    ['operation', 'VIEW_EVIDENCE'],
+                    ['reconciliation_exception', 'VIEW'],
+                    ['reconciliation_exception', 'RESOLVE'],
+                    ['adjustment', 'APPROVE'],
+                    ['adjustment', 'REJECT'],
+                ],
+            ],
+            'RECONCILIATION_ANALYST' => [
+                'label' => 'Reconciliation analyst',
+                'permissions' => [
+                    ['reconciliation_run', 'VIEW'],
+                    ['reconciliation_exception', 'VIEW'],
+                    ['reconciliation_exception', 'VIEW_EVIDENCE'],
+                    ['reconciliation_exception', 'PROPOSE'],
+                ],
+            ],
+            'FINANCE_CONTROLLER' => [
+                'label' => 'Finance controller',
+                'permissions' => [
+                    ['adjustment', 'VIEW'],
+                    ['adjustment', 'VIEW_EVIDENCE'],
+                    ['adjustment', 'PROPOSE'],
+                    ['adjustment', 'APPROVE'],
+                    ['adjustment', 'REJECT'],
+                    ['reconciliation_exception', 'VIEW'],
+                    ['reconciliation_exception', 'RESOLVE'],
+                    ['report', 'EXPORT'],
+                ],
+            ],
+            'AUDITOR' => [
+                'label' => 'Auditor',
+                'permissions' => [
+                    ['operation', 'VIEW'],
+                    ['reconciliation_run', 'VIEW'],
+                    ['reconciliation_exception', 'VIEW'],
+                    ['audit_event', 'VIEW'],
+                    ['report', 'EXPORT'],
+                ],
+            ],
+            'ADMIN' => [
+                'label' => 'Administrator',
+                'permissions' => [
+                    ['staff', 'VIEW'],
+                    ['staff', 'OVERRIDE'],
+                    ['corridor', 'SUSPEND'],
+                    ['operation', 'VIEW'],
+                ],
+            ],
+        ];
+
+        foreach ($roles as $code => $definition) {
+            StaffRole::updateOrCreate(
+                ['code' => $code],
+                ['label' => $definition['label']],
+            );
+
+            foreach ($definition['permissions'] as [$resourceKind, $action]) {
+                StaffRolePermission::updateOrCreate(
+                    [
+                        'role_code' => $code,
+                        'resource_kind' => $resourceKind,
+                        'action' => $action,
+                    ],
+                    [],
+                );
+            }
+        }
+    }
+}

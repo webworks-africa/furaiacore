@@ -44,3 +44,9 @@ GRANT SELECT, INSERT ON reconciliation_matches TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON reconciliation_exceptions TO furaia_app;
 
 GRANT SELECT, INSERT, UPDATE ON reconciliation_runs TO furaia_app;
+
+GRANT SELECT, INSERT, UPDATE ON staff_users TO furaia_app;
+GRANT SELECT, INSERT, UPDATE ON staff_credentials TO furaia_app;
+GRANT SELECT, INSERT, UPDATE ON staff_roles TO furaia_app;
+GRANT SELECT, INSERT, UPDATE ON staff_role_permissions TO furaia_app;
+GRANT SELECT, INSERT, UPDATE ON staff_grants TO furaia_app;

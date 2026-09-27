@@ -32,6 +32,9 @@ use Domain\Reconciliation\Services\LogReconciliationAlertSink;
 use Domain\Reconciliation\Services\PostgresDailyReconciliationService;
 use Domain\Reconciliation\Services\PostgresReconciliationEngine;
 use Domain\Reconciliation\Services\ReconciliationRunner;
+use Domain\Staff\Contracts\StaffAuthorizationService;
+use Domain\Staff\Services\PostgresStaffAuthorizationService;
+use Domain\Staff\Services\ResolveStaffCredential;
 use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
@@ -79,6 +82,9 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(FakeStatementSource::class);
         $this->app->alias(FakeStatementSource::class, StatementSource::class);
         $this->app->singleton(ReconciliationAlertSink::class, LogReconciliationAlertSink::class);
+
+        $this->app->singleton(StaffAuthorizationService::class, PostgresStaffAuthorizationService::class);
+        $this->app->singleton(ResolveStaffCredential::class);
         $this->app->singleton(ReconciliationRunner::class, function (): ReconciliationRunner {
             return new ReconciliationRunner(
                 source: app(StatementSource::class),
