@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $id
  * @property string $legal_entity_id
+ * @property string|null $tenant_id
  * @property string $currency
  * @property string $code
  * @property AccountOwnerKind $owner_kind
@@ -37,7 +38,9 @@ class Account extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'id',
         'legal_entity_id',
+        'tenant_id',
         'currency',
         'code',
         'owner_kind',
@@ -65,9 +68,6 @@ class Account extends Model
         ];
     }
 
-    /**
-     * @return HasOne<AccountBalance, Model>
-     */
     public function balance(): HasOne
     {
         return $this->hasOne(AccountBalance::class, 'account_id');

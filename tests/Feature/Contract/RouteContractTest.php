@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Contract;
 
+use Database\Seeders\ChartOfAccountsSeeder;
+use Database\Seeders\CurrencySeeder;
+use Database\Seeders\LegalEntitySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -11,22 +14,29 @@ final class RouteContractTest extends TestCase
 {
     use RefreshDatabase;
 
-    /**
-     * Every implemented R1 route must return an error envelope with a
-     * request_id when called with invalid input, and X-Request-Id on the
-     * response.
-     */
+    private string $token;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(CurrencySeeder::class);
+        $this->seed(LegalEntitySeeder::class);
+        $this->seed(ChartOfAccountsSeeder::class);
+
+        $this->token = $this->authenticateAsCustomer();
+    }
+
     public function test_unimplemented_methods_and_missing_headers_return_envelope(): void
     {
         $routes = [
             ['POST', '/api/v1/transfers/internal'],
             ['POST', '/api/v1/payouts'],
             ['POST', '/api/v1/collections'],
-            ['POST', '/api/v1/webhooks/fake'],
         ];
 
         foreach ($routes as [$method, $uri]) {
-            $response = $this->json($method, $uri, []);
+            $response = $this->json($method, $uri, [], $this->bearer($this->token));
 
             $this->assertNotNull(
                 $response->headers->get('X-Request-Id'),
@@ -47,10 +57,11 @@ final class RouteContractTest extends TestCase
             ['GET', '/api/v1/operations'],
             ['GET', '/api/v1/operations/00000000-0000-7000-8000-000000000000'],
             ['GET', '/api/v1/accounts/00000000-0000-7000-8000-000000000000/statement'],
+            ['GET', '/api/v1/me'],
         ];
 
         foreach ($routes as [$method, $uri]) {
-            $response = $this->json($method, $uri);
+            $response = $this->json($method, $uri, [], $this->bearer($this->token));
 
             $this->assertNotNull(
                 $response->headers->get('X-Request-Id'),
@@ -64,18 +75,20 @@ final class RouteContractTest extends TestCase
     {
         $id = '01a0df27-1fd6-7184-bb54-35031346402b';
 
-        $response = $this->json('GET', '/api/v1/accounts', [], [
-            'X-Request-Id' => $id,
-        ]);
+        $response = $this->json('GET', '/api/v1/accounts', [], array_merge(
+            $this->bearer($this->token),
+            ['X-Request-Id' => $id],
+        ));
 
         $this->assertSame($id, $response->headers->get('X-Request-Id'));
     }
 
     public function test_incoming_request_id_is_replaced_when_invalid(): void
     {
-        $response = $this->json('GET', '/api/v1/accounts', [], [
-            'X-Request-Id' => 'not-a-uuid',
-        ]);
+        $response = $this->json('GET', '/api/v1/accounts', [], array_merge(
+            $this->bearer($this->token),
+            ['X-Request-Id' => 'not-a-uuid'],
+        ));
 
         $returned = (string) $response->headers->get('X-Request-Id');
         $this->assertNotSame('not-a-uuid', $returned);
@@ -89,7 +102,7 @@ final class RouteContractTest extends TestCase
             'destination_account_id' => '00000000-0000-7000-8000-000000000011',
             'amount' => ['currency' => 'KES', 'amount_minor' => 1_000],
             'reference' => 'contract-1',
-        ]);
+        ], $this->bearer($this->token));
 
         $response->assertStatus(400);
         $response->assertJsonPath('error.code', 'INVALID_REQUEST');

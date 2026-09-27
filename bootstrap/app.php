@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Errors\ErrorResponder;
 use App\Http\Middleware\RateLimitHeadersMiddleware;
 use App\Http\Middleware\RequestIdMiddleware;
+use App\Http\Middleware\SandboxAuthMiddleware;
 use Domain\Errors\DomainException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(RequestIdMiddleware::class);
         $middleware->append(RateLimitHeadersMiddleware::class);
+
+        $middleware->alias([
+            'sandbox.auth' => SandboxAuthMiddleware::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (DomainException $e, Request $request) {

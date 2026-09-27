@@ -30,7 +30,7 @@ final class CollectionFlowTest extends TestCase
 
     private Account $destination;
 
-    private string $principalId = '00000000-0000-7000-8000-000000000001';
+    private string $token;
 
     protected function setUp(): void
     {
@@ -40,8 +40,10 @@ final class CollectionFlowTest extends TestCase
         $this->seed(LegalEntitySeeder::class);
         $this->seed(ChartOfAccountsSeeder::class);
 
+        $this->token = $this->authenticateAsCustomer();
+
         $this->le = LegalEntity::query()->firstOrFail();
-        $this->destination = $this->makeCustomerAccount('dst', $this->principalId);
+        $this->destination = $this->makeCustomerAccount('dst', $this->testPrincipalId);
     }
 
     private function makeCustomerAccount(string $code, string $ownerId): Account
@@ -49,6 +51,7 @@ final class CollectionFlowTest extends TestCase
         $account = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
             'legal_entity_id' => $this->le->id,
+            'tenant_id' => $this->testTenantId,
             'currency' => 'KES',
             'code' => $code,
             'owner_kind' => 'CUSTOMER',
@@ -80,7 +83,7 @@ final class CollectionFlowTest extends TestCase
             'amount' => ['currency' => 'KES', 'amount_minor' => $amountMinor],
             'payer_reference' => '254700111111',
             'reference' => $reference,
-        ], ['Idempotency-Key' => $reference]);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => $reference]));
     }
 
     /**

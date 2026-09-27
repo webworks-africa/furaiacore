@@ -38,7 +38,7 @@ final class HoldAndCallbackInvariantsTest extends TestCase
 
     private Account $source;
 
-    private string $principalId = '00000000-0000-7000-8000-000000000001';
+    private string $token;
 
     protected function setUp(): void
     {
@@ -48,8 +48,11 @@ final class HoldAndCallbackInvariantsTest extends TestCase
         $this->seed(LegalEntitySeeder::class);
         $this->seed(ChartOfAccountsSeeder::class);
 
+        $this->token = $this->authenticateAsCustomer();
+
         $this->le = LegalEntity::query()->firstOrFail();
-        $this->source = $this->makeCustomerAccount('src', $this->principalId);
+        $this->source = $this->makeCustomerAccount('src', $this->testPrincipalId);
+
         $this->fund($this->source, 500_000);
     }
 
@@ -58,6 +61,7 @@ final class HoldAndCallbackInvariantsTest extends TestCase
         $account = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
             'legal_entity_id' => $this->le->id,
+            'tenant_id' => $this->testTenantId,
             'currency' => 'KES',
             'code' => $code,
             'owner_kind' => 'CUSTOMER',
@@ -113,7 +117,7 @@ final class HoldAndCallbackInvariantsTest extends TestCase
                 'account_number' => '254700000000',
                 'account_name' => 'Test Beneficiary',
             ],
-        ], ['Idempotency-Key' => $reference]);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => $reference]));
     }
 
     /**
@@ -141,7 +145,6 @@ final class HoldAndCallbackInvariantsTest extends TestCase
 
     public function test_h02_unknown_instruction_blocks_hold_expiry(): void
     {
-        // Submit a payout with a scenario that returns UNKNOWN on submit.
         $this->app->singleton(RailScenarioStore::class);
         /** @var RailScenarioStore $store */
         $store = $this->app->make(RailScenarioStore::class);
@@ -158,7 +161,6 @@ final class HoldAndCallbackInvariantsTest extends TestCase
         $instruction->refresh();
         $this->assertSame(InstructionState::UNKNOWN->value, $instruction->state->value);
 
-        // Force the hold past its due date.
         Hold::query()->update(['expires_at' => now()->subMinute()]);
 
         $expired = app(HoldExpiryService::class)->expireDue();
@@ -173,8 +175,6 @@ final class HoldAndCallbackInvariantsTest extends TestCase
 
     public function test_h02_rejected_instruction_lets_hold_expire_after_timer(): void
     {
-        // Simulate an instruction that never dispatches (PENDING), then
-        // force its hold past expiry. The HoldExpiryService releases it.
         $this->submitPayout('h02b', 10_000)->assertStatus(202);
 
         Hold::query()->update(['expires_at' => now()->subMinute()]);
@@ -205,7 +205,6 @@ final class HoldAndCallbackInvariantsTest extends TestCase
         $instruction->refresh();
         $this->assertSame(InstructionState::UNKNOWN->value, $instruction->state->value);
 
-        // No PT-05 posted because we never got ACCEPTED.
         $this->assertSame(0, Journal::query()->where('posting_kind', 'PT-05')->count());
     }
 
@@ -254,7 +253,6 @@ final class HoldAndCallbackInvariantsTest extends TestCase
 
         $instruction = RailInstruction::query()->firstOrFail();
 
-        // First: success.
         $successPayload = [
             'event_id' => (string) Uuid::v7(),
             'reference' => $instruction->provider_reference,
@@ -275,7 +273,6 @@ final class HoldAndCallbackInvariantsTest extends TestCase
         $instruction->refresh();
         $this->assertSame(InstructionState::CONFIRMED_SUCCESS->value, $instruction->state->value);
 
-        // Then: conflicting failure.
         $failPayload = [
             'event_id' => (string) Uuid::v7(),
             'reference' => $instruction->provider_reference,
@@ -296,10 +293,7 @@ final class HoldAndCallbackInvariantsTest extends TestCase
         $instruction->refresh();
         $this->assertSame(InstructionState::EXCEPTION->value, $instruction->state->value);
 
-        // Both events preserved in provider_events.
         $this->assertSame(2, ProviderEvent::query()->count());
-
-        // No PT-07 posted on the conflicting failure.
         $this->assertSame(0, Journal::query()->where('posting_kind', 'PT-07')->count());
     }
 }

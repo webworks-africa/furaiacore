@@ -26,8 +26,13 @@
         <!-- <env name="DB_DATABASE" value=":memory:"/> -->
         <env name="MAIL_MAILER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
+        <env name="APP_TIMEZONE" value="UTC"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
+
+                <env name="SANDBOX_AUTH_ENABLED" value="true"/>
+        <env name="SANDBOX_AUTH_DEFAULT_TTL_HOURS" value="24"/>
+        <env name="SANDBOX_AUTH_MAX_TTL_HOURS" value="72"/>
     </php>
 </phpunit>

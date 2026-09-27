@@ -32,7 +32,7 @@ final class ReconciliationTest extends TestCase
 
     private Account $source;
 
-    private string $principalId = '00000000-0000-7000-8000-000000000001';
+    private string $token;
 
     protected function setUp(): void
     {
@@ -42,8 +42,10 @@ final class ReconciliationTest extends TestCase
         $this->seed(LegalEntitySeeder::class);
         $this->seed(ChartOfAccountsSeeder::class);
 
+        $this->token = $this->authenticateAsCustomer();
+
         $this->le = LegalEntity::query()->firstOrFail();
-        $this->source = $this->makeCustomerAccount('src', $this->principalId);
+        $this->source = $this->makeCustomerAccount('src', $this->testPrincipalId);
         $this->fund($this->source, 500_000);
     }
 
@@ -52,6 +54,7 @@ final class ReconciliationTest extends TestCase
         $account = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
             'legal_entity_id' => $this->le->id,
+            'tenant_id' => $this->testTenantId,
             'currency' => 'KES',
             'code' => $code,
             'owner_kind' => 'CUSTOMER',
@@ -104,7 +107,7 @@ final class ReconciliationTest extends TestCase
                 'account_number' => '254700000000',
                 'account_name' => 'Ben',
             ],
-        ], ['Idempotency-Key' => $reference])->assertStatus(202);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => $reference]))->assertStatus(202);
 
         /** @var OutboxWorker $worker */
         $worker = app(OutboxWorker::class);
@@ -180,7 +183,7 @@ final class ReconciliationTest extends TestCase
                 'row_number' => 1,
                 'provider_reference' => $instruction->provider_reference,
                 'currency' => 'KES',
-                'amount_minor' => 9_999, // mismatch
+                'amount_minor' => 9_999,
                 'direction' => 'OUT',
                 'occurred_at' => (new \DateTimeImmutable('now'))->format(DATE_ATOM),
                 'settlement_date' => (new \DateTimeImmutable('now'))->format('Y-m-d'),
@@ -202,7 +205,6 @@ final class ReconciliationTest extends TestCase
 
         $engine = app(ReconciliationEngine::class);
 
-        // First observation matches.
         $engine->ingest(
             provider: 'fake',
             sourceSha256: hash('sha256', 'statement-4'),
@@ -218,7 +220,6 @@ final class ReconciliationTest extends TestCase
             ]],
         );
 
-        // Second observation from a different file, same attributes.
         $result = $engine->ingest(
             provider: 'fake',
             sourceSha256: hash('sha256', 'statement-4b'),
@@ -238,7 +239,6 @@ final class ReconciliationTest extends TestCase
         $this->assertSame(1, ReconciliationMatch::query()->count());
         $this->assertSame(1, ReconciliationException::query()->where('category', 'DUPLICATE_OBSERVATION')->count());
 
-        // Both observations remain visible.
         $this->assertSame(2, ExternalObservation::query()->count());
     }
 

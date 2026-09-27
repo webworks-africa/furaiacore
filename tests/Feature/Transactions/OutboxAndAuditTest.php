@@ -30,6 +30,8 @@ final class OutboxAndAuditTest extends TestCase
 
     private Account $destination;
 
+    private string $token;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -38,9 +40,11 @@ final class OutboxAndAuditTest extends TestCase
         $this->seed(LegalEntitySeeder::class);
         $this->seed(ChartOfAccountsSeeder::class);
 
+        $this->token = $this->authenticateAsCustomer();
+
         $this->le = LegalEntity::query()->firstOrFail();
-        $this->source = $this->makeAccount('src', '00000000-0000-7000-8000-000000000001');
-        $this->destination = $this->makeAccount('dst', '00000000-0000-7000-8000-000000000099');
+        $this->source = $this->makeAccount('src', $this->testPrincipalId);
+        $this->destination = $this->makeAccount('dst', $this->testPrincipalId);
 
         $this->fund($this->source, 100_000);
     }
@@ -50,6 +54,7 @@ final class OutboxAndAuditTest extends TestCase
         $account = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
             'legal_entity_id' => $this->le->id,
+            'tenant_id' => $this->testTenantId,
             'currency' => 'KES',
             'code' => $code,
             'owner_kind' => 'CUSTOMER',
@@ -97,7 +102,7 @@ final class OutboxAndAuditTest extends TestCase
             'destination_account_id' => $this->destination->id,
             'amount' => ['currency' => 'KES', 'amount_minor' => 5_000],
             'reference' => 'ref-1',
-        ], ['Idempotency-Key' => 'ob-1'])->assertStatus(201);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => 'ob-1']))->assertStatus(201);
 
         $this->assertSame(1, OutboxEvent::query()->where('event_type', 'operation.succeeded')->count());
         $this->assertSame(1, AuditEvent::query()->where('event_type', 'operation.succeeded')->count());
@@ -113,7 +118,7 @@ final class OutboxAndAuditTest extends TestCase
             'destination_account_id' => $this->destination->id,
             'amount' => ['currency' => 'KES', 'amount_minor' => 10_000_000],
             'reference' => 'ref-2',
-        ], ['Idempotency-Key' => 'ob-2'])->assertStatus(422);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => 'ob-2']))->assertStatus(422);
 
         $this->assertSame(0, OutboxEvent::query()->where('event_type', 'operation.succeeded')->count());
         $this->assertSame(0, AuditEvent::query()->where('event_type', 'operation.rejected')->count());

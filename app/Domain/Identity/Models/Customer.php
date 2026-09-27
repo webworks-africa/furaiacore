@@ -28,6 +28,7 @@ class Customer extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'id',
         'legal_entity_id',
         'tenant_id',
         'identity_ref',

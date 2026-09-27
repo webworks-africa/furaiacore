@@ -28,7 +28,7 @@ final class ReadEndpointsTest extends TestCase
 
     private Account $destination;
 
-    private string $principalId = '00000000-0000-7000-8000-000000000001';
+    private string $token;
 
     protected function setUp(): void
     {
@@ -38,8 +38,10 @@ final class ReadEndpointsTest extends TestCase
         $this->seed(LegalEntitySeeder::class);
         $this->seed(ChartOfAccountsSeeder::class);
 
+        $this->token = $this->authenticateAsCustomer();
+
         $this->le = LegalEntity::query()->firstOrFail();
-        $this->source = $this->makeAccount('src', $this->principalId);
+        $this->source = $this->makeAccount('src', $this->testPrincipalId);
         $this->destination = $this->makeAccount('dst', '00000000-0000-7000-8000-000000000099');
 
         $this->fund($this->source, 100_000);
@@ -50,6 +52,7 @@ final class ReadEndpointsTest extends TestCase
         $account = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
             'legal_entity_id' => $this->le->id,
+            'tenant_id' => $this->testTenantId,
             'currency' => 'KES',
             'code' => $code,
             'owner_kind' => 'CUSTOMER',
@@ -97,12 +100,12 @@ final class ReadEndpointsTest extends TestCase
             'destination_account_id' => $this->destination->id,
             'amount' => ['currency' => 'KES', 'amount_minor' => 5_000],
             'reference' => 'read-1',
-        ], ['Idempotency-Key' => 'read-1']);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => 'read-1']));
 
         $response->assertStatus(201);
         $id = $response->json('id');
 
-        $this->getJson("/api/v1/operations/{$id}")
+        $this->getJson("/api/v1/operations/{$id}", $this->bearer($this->token))
             ->assertStatus(200)
             ->assertJsonPath('state', 'SUCCEEDED')
             ->assertJsonPath('amount.amount_minor', 5_000);
@@ -116,17 +119,17 @@ final class ReadEndpointsTest extends TestCase
                 'destination_account_id' => $this->destination->id,
                 'amount' => ['currency' => 'KES', 'amount_minor' => 1_000],
                 'reference' => 'list-'.$i,
-            ], ['Idempotency-Key' => 'list-'.$i])->assertStatus(201);
+            ], array_merge($this->bearer($this->token), ['Idempotency-Key' => 'list-'.$i]))->assertStatus(201);
         }
 
-        $response = $this->getJson('/api/v1/operations?limit=2')->assertStatus(200);
+        $response = $this->getJson('/api/v1/operations?limit=2', $this->bearer($this->token))->assertStatus(200);
         $response->assertJsonCount(2, 'items');
         $this->assertNotNull($response->json('next_cursor'));
     }
 
     public function test_list_accounts_returns_balance(): void
     {
-        $this->getJson('/api/v1/accounts')
+        $this->getJson('/api/v1/accounts', $this->bearer($this->token))
             ->assertStatus(200)
             ->assertJsonCount(1, 'items')
             ->assertJsonPath('items.0.balance.posted_minor', 100_000)
@@ -140,16 +143,16 @@ final class ReadEndpointsTest extends TestCase
             'destination_account_id' => $this->destination->id,
             'amount' => ['currency' => 'KES', 'amount_minor' => 5_000],
             'reference' => 'st-1',
-        ], ['Idempotency-Key' => 'st-1'])->assertStatus(201);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => 'st-1']))->assertStatus(201);
 
-        $this->getJson("/api/v1/accounts/{$this->source->id}/statement")
+        $this->getJson("/api/v1/accounts/{$this->source->id}/statement", $this->bearer($this->token))
             ->assertStatus(200)
             ->assertJsonCount(2, 'items');
     }
 
     public function test_statement_hides_other_principals_accounts(): void
     {
-        $this->getJson("/api/v1/accounts/{$this->destination->id}/statement")
+        $this->getJson("/api/v1/accounts/{$this->destination->id}/statement", $this->bearer($this->token))
             ->assertStatus(404);
     }
 }

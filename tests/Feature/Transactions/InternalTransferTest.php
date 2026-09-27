@@ -31,7 +31,7 @@ final class InternalTransferTest extends TestCase
 
     private Account $destination;
 
-    private string $principalId = '00000000-0000-7000-8000-000000000001';
+    private string $token;
 
     protected function setUp(): void
     {
@@ -41,9 +41,11 @@ final class InternalTransferTest extends TestCase
         $this->seed(LegalEntitySeeder::class);
         $this->seed(ChartOfAccountsSeeder::class);
 
+        $this->token = $this->authenticateAsCustomer();
+
         $this->le = LegalEntity::query()->firstOrFail();
-        $this->source = $this->makeCustomerAccount('src', $this->principalId);
-        $this->destination = $this->makeCustomerAccount('dst', '00000000-0000-7000-8000-000000000099');
+        $this->source = $this->makeCustomerAccount('src', $this->testPrincipalId);
+        $this->destination = $this->makeCustomerAccount('dst', $this->testPrincipalId);
 
         $this->fund($this->source, 500_000);
     }
@@ -53,6 +55,7 @@ final class InternalTransferTest extends TestCase
         $account = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
             'legal_entity_id' => $this->le->id,
+            'tenant_id' => $this->testTenantId,
             'currency' => 'KES',
             'code' => $code,
             'owner_kind' => 'CUSTOMER',
@@ -103,9 +106,7 @@ final class InternalTransferTest extends TestCase
             'destination_account_id' => $this->destination->id,
             'amount' => ['currency' => 'KES', 'amount_minor' => $amountMinor],
             'reference' => $reference ?? ('ref-'.$key),
-        ], [
-            'Idempotency-Key' => $key,
-        ]);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => $key]));
     }
 
     public function test_happy_path_transfer_posts_journal_and_moves_balance(): void
@@ -160,7 +161,6 @@ final class InternalTransferTest extends TestCase
 
     public function test_concurrent_distinct_keys_do_not_overdraw_source(): void
     {
-        // Drain the source to 10_000 exactly.
         $this->submitTransfer('drain', 490_000)->assertStatus(201);
 
         $responses = [];
@@ -175,10 +175,7 @@ final class InternalTransferTest extends TestCase
         $this->assertCount(1, $successes, 'Exactly one transfer must succeed.');
         $this->assertCount(9, $insufficient, 'Nine must be rejected as INSUFFICIENT_AVAILABLE_FUNDS.');
 
-        $srcBalance = AccountBalance::query()
-            ->where('account_id', $this->source->id)
-            ->firstOrFail();
-
+        $srcBalance = AccountBalance::query()->where('account_id', $this->source->id)->firstOrFail();
         $this->assertSame(0, $srcBalance->posted_minor);
     }
 

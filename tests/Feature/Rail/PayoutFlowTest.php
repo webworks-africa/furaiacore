@@ -18,7 +18,6 @@ use Domain\Ledger\DTO\JournalDraftLine;
 use Domain\Ledger\Models\Journal;
 use Domain\Rail\Enums\InstructionState;
 use Domain\Rail\Models\RailInstruction;
-use Domain\Rail\Scenarios\RailScenarioStore;
 use Domain\Transactions\Enums\HoldState;
 use Domain\Transactions\Enums\OperationState;
 use Domain\Transactions\Models\Hold;
@@ -37,7 +36,7 @@ final class PayoutFlowTest extends TestCase
 
     private Account $source;
 
-    private string $principalId = '00000000-0000-7000-8000-000000000001';
+    private string $token;
 
     protected function setUp(): void
     {
@@ -47,13 +46,12 @@ final class PayoutFlowTest extends TestCase
         $this->seed(LegalEntitySeeder::class);
         $this->seed(ChartOfAccountsSeeder::class);
 
-        $this->le = LegalEntity::query()->firstOrFail();
-        $this->source = $this->makeCustomerAccount('src', $this->principalId);
-        $this->fund($this->source, 500_000);
+        $this->token = $this->authenticateAsCustomer();
 
-        // Ensure the FakeRailAdapter is used with a clean scenario store.
-        $this->app->forgetInstance(RailScenarioStore::class);
-        $this->app->singleton(RailScenarioStore::class);
+        $this->le = LegalEntity::query()->firstOrFail();
+        $this->source = $this->makeCustomerAccount('src', $this->testPrincipalId);
+
+        $this->fund($this->source, 500_000);
     }
 
     private function makeCustomerAccount(string $code, string $ownerId): Account
@@ -61,6 +59,7 @@ final class PayoutFlowTest extends TestCase
         $account = Account::create([
             'id' => Uuid::v7()->toRfc4122(),
             'legal_entity_id' => $this->le->id,
+            'tenant_id' => $this->testTenantId,
             'currency' => 'KES',
             'code' => $code,
             'owner_kind' => 'CUSTOMER',
@@ -116,7 +115,7 @@ final class PayoutFlowTest extends TestCase
                 'account_number' => '254700000000',
                 'account_name' => 'Test Beneficiary',
             ],
-        ], ['Idempotency-Key' => $reference]);
+        ], array_merge($this->bearer($this->token), ['Idempotency-Key' => $reference]));
     }
 
     /**
@@ -262,7 +261,6 @@ final class PayoutFlowTest extends TestCase
             'occurred_at' => (new \DateTimeImmutable('now'))->format(DATE_ATOM),
         ]);
 
-        // Corrupt the signature.
         $headers = $signed['headers'];
         $headers['X-Fake-Signature'] = 'deadbeef';
 
