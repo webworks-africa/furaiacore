@@ -42,3 +42,5 @@ GRANT SELECT, INSERT ON provider_events TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON external_observations TO furaia_app;
 GRANT SELECT, INSERT ON reconciliation_matches TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON reconciliation_exceptions TO furaia_app;
+
+GRANT SELECT, INSERT, UPDATE ON reconciliation_runs TO furaia_app;

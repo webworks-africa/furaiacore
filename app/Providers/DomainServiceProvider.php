@@ -24,9 +24,14 @@ use Domain\Rail\Services\HmacCallbackVerifier;
 use Domain\Rail\Services\RailCallbackIngestor;
 use Domain\Rail\Services\RailSubmitConsumer;
 use Domain\Reconciliation\Contracts\DailyReconciliationService;
+use Domain\Reconciliation\Contracts\ReconciliationAlertSink;
 use Domain\Reconciliation\Contracts\ReconciliationEngine;
+use Domain\Reconciliation\Contracts\StatementSource;
+use Domain\Reconciliation\Services\FakeStatementSource;
+use Domain\Reconciliation\Services\LogReconciliationAlertSink;
 use Domain\Reconciliation\Services\PostgresDailyReconciliationService;
 use Domain\Reconciliation\Services\PostgresReconciliationEngine;
+use Domain\Reconciliation\Services\ReconciliationRunner;
 use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
@@ -70,6 +75,18 @@ final class DomainServiceProvider extends ServiceProvider
 
         $this->app->singleton(ReconciliationEngine::class, PostgresReconciliationEngine::class);
         $this->app->singleton(DailyReconciliationService::class, PostgresDailyReconciliationService::class);
+
+        $this->app->singleton(FakeStatementSource::class);
+        $this->app->alias(FakeStatementSource::class, StatementSource::class);
+        $this->app->singleton(ReconciliationAlertSink::class, LogReconciliationAlertSink::class);
+        $this->app->singleton(ReconciliationRunner::class, function (): ReconciliationRunner {
+            return new ReconciliationRunner(
+                source: app(StatementSource::class),
+                engine: app(ReconciliationEngine::class),
+                alerts: app(ReconciliationAlertSink::class),
+                audit: app(AuditSink::class),
+            );
+        });
     }
 
     public function boot(): void
