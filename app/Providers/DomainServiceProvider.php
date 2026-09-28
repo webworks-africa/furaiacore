@@ -27,11 +27,14 @@ use Domain\Reconciliation\Contracts\DailyReconciliationService;
 use Domain\Reconciliation\Contracts\ReconciliationAlertSink;
 use Domain\Reconciliation\Contracts\ReconciliationEngine;
 use Domain\Reconciliation\Contracts\StatementSource;
+use Domain\Reconciliation\Services\ExecuteExceptionResolution;
 use Domain\Reconciliation\Services\FakeStatementSource;
 use Domain\Reconciliation\Services\LogReconciliationAlertSink;
 use Domain\Reconciliation\Services\PostgresDailyReconciliationService;
 use Domain\Reconciliation\Services\PostgresReconciliationEngine;
+use Domain\Reconciliation\Services\ProposeExceptionResolution;
 use Domain\Reconciliation\Services\ReconciliationRunner;
+use Domain\Reconciliation\Services\ResolveReconciliationException;
 use Domain\Staff\Contracts\StaffAuthorizationService;
 use Domain\Staff\Services\MakerCheckerExecutor;
 use Domain\Staff\Services\MakerCheckerService;
@@ -89,6 +92,25 @@ final class DomainServiceProvider extends ServiceProvider
             return new MakerCheckerService(
                 authorization: app(StaffAuthorizationService::class),
                 audit: app(AuditSink::class),
+            );
+        });
+
+        $this->app->singleton(ResolveReconciliationException::class, function (): ResolveReconciliationException {
+            return new ResolveReconciliationException(
+                audit: app(AuditSink::class),
+            );
+        });
+
+        $this->app->singleton(ProposeExceptionResolution::class, function (): ProposeExceptionResolution {
+            return new ProposeExceptionResolution(
+                makerChecker: app(MakerCheckerService::class),
+            );
+        });
+
+        $this->app->singleton(ExecuteExceptionResolution::class, function (): ExecuteExceptionResolution {
+            return new ExecuteExceptionResolution(
+                executor: app(MakerCheckerExecutor::class),
+                resolver: app(ResolveReconciliationException::class),
             );
         });
 

@@ -18,6 +18,11 @@ use Illuminate\Support\Carbon;
  * @property string $state
  * @property string $reason
  * @property array<string, mixed> $evidence
+ * @property int $version
+ * @property string|null $resolved_by
+ * @property string|null $resolved_by_kind
+ * @property string|null $resolution_note
+ * @property string|null $evidence_sha256
  * @property Carbon $opened_at
  * @property Carbon|null $closed_at
  */
@@ -38,6 +43,11 @@ class ReconciliationException extends Model
         'state',
         'reason',
         'evidence',
+        'version',
+        'resolved_by',
+        'resolved_by_kind',
+        'resolution_note',
+        'evidence_sha256',
         'opened_at',
         'closed_at',
     ];
@@ -49,8 +59,36 @@ class ReconciliationException extends Model
     {
         return [
             'evidence' => 'array',
+            'version' => 'integer',
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $evidence
+     */
+    public static function evidenceHash(array $evidence): string
+    {
+        return hash('sha256', json_encode(
+            self::ksortRecursive($evidence),
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $array
+     * @return array<string, mixed>
+     */
+    private static function ksortRecursive(array $array): array
+    {
+        ksort($array);
+        foreach ($array as $k => $v) {
+            if (is_array($v)) {
+                $array[$k] = self::ksortRecursive($v);
+            }
+        }
+
+        return $array;
     }
 }
