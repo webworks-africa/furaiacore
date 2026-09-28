@@ -17,6 +17,10 @@ use Domain\Audit\Services\PostgresAuditSink;
 use Domain\Audit\Services\PostgresInboxStore;
 use Domain\Audit\Services\PostgresOutboxPublisher;
 use Domain\Audit\Services\PostgresOutboxWorker;
+use Domain\Governance\Contracts\FlagSource;
+use Domain\Governance\Contracts\MoneyWritesGate;
+use Domain\Governance\Services\DefaultMoneyWritesGate;
+use Domain\Governance\Sources\ConfigFileFlagSource;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\Services\PostgresPostingGateway;
 use Domain\Rail\Contracts\CallbackVerifier;
@@ -84,6 +88,25 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(OutboxConsumer::class, DispatchingOutboxConsumer::class);
         $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
 
+        // Staff authorization and maker-checker, bound before the
+        // services that consume them.
+        $this->app->singleton(StaffAuthorizationService::class, PostgresStaffAuthorizationService::class);
+        $this->app->singleton(ResolveStaffCredential::class);
+
+        $this->app->singleton(MakerCheckerService::class, function (): MakerCheckerService {
+            return new MakerCheckerService(
+                authorization: app(StaffAuthorizationService::class),
+                audit: app(AuditSink::class),
+            );
+        });
+
+        $this->app->singleton(MakerCheckerExecutor::class, function (): MakerCheckerExecutor {
+            return new MakerCheckerExecutor(
+                audit: app(AuditSink::class),
+            );
+        });
+
+        // Reconciliation
         $this->app->singleton(ReconciliationEngine::class, PostgresReconciliationEngine::class);
         $this->app->singleton(DailyReconciliationService::class, PostgresDailyReconciliationService::class);
 
@@ -91,9 +114,11 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->alias(FakeStatementSource::class, StatementSource::class);
         $this->app->singleton(ReconciliationAlertSink::class, LogReconciliationAlertSink::class);
 
-        $this->app->singleton(MakerCheckerService::class, function (): MakerCheckerService {
-            return new MakerCheckerService(
-                authorization: app(StaffAuthorizationService::class),
+        $this->app->singleton(ReconciliationRunner::class, function (): ReconciliationRunner {
+            return new ReconciliationRunner(
+                source: app(StatementSource::class),
+                engine: app(ReconciliationEngine::class),
+                alerts: app(ReconciliationAlertSink::class),
                 audit: app(AuditSink::class),
             );
         });
@@ -117,12 +142,7 @@ final class DomainServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->singleton(MakerCheckerExecutor::class, function (): MakerCheckerExecutor {
-            return new MakerCheckerExecutor(
-                audit: app(AuditSink::class),
-            );
-        });
-
+        // Adjustments
         $this->app->singleton(ProposeAdjustment::class, function (): ProposeAdjustment {
             return new ProposeAdjustment(
                 makerChecker: app(MakerCheckerService::class),
@@ -142,14 +162,13 @@ final class DomainServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->singleton(StaffAuthorizationService::class, PostgresStaffAuthorizationService::class);
-        $this->app->singleton(ResolveStaffCredential::class);
-        $this->app->singleton(ReconciliationRunner::class, function (): ReconciliationRunner {
-            return new ReconciliationRunner(
-                source: app(StatementSource::class),
-                engine: app(ReconciliationEngine::class),
-                alerts: app(ReconciliationAlertSink::class),
-                audit: app(AuditSink::class),
+        // Governance
+        $this->app->singleton(FlagSource::class, ConfigFileFlagSource::class);
+
+        $this->app->singleton(MoneyWritesGate::class, function (): DefaultMoneyWritesGate {
+            return new DefaultMoneyWritesGate(
+                source: app(FlagSource::class),
+                maxAgeSeconds: (int) config('governance.money_writes_max_age_seconds', 90),
             );
         });
     }
