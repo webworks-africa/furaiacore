@@ -108,6 +108,13 @@ Items:
 - Decide the repo's acceptance policy for framework-level advisories
   that do not affect reachable code paths. ADR-008 candidate.
 
+### Testing discipline for guards and fail-closed branches
+Not started. Applies to all future batches.
+
+Every guard has a positive test (fires when it should) and a negative
+test (does not fire when it should not). Every branch that fails
+closed is exercised in both directions.
+
 ### Operational R1 hardening
 - Rate-limit enforcement behind the advisory headers.
 - DR and backup exercises against RPO 5 min / RTO 2 h.
