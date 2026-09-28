@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property CustomerState $state
  * @property string $risk_tier
  * @property string $kyc_version
+ * @property int $kyc_lock_version
+ * @property string|null $kyc_evidence_sha256
  * @property string|null $idempotency_key
  * @property Carbon $created_at
  */
