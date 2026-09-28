@@ -13,3 +13,4 @@ parameters:
         - app/Domain/Accounts/Models/AccountBalance.php
         - app/Domain/Ledger/Models/Journal.php
         - app/Domain/Ledger/Models/JournalLine.php
+        - app/Domain/Adjustments/Models/AdjustmentTemplate.php

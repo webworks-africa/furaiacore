@@ -36,6 +36,9 @@ class StaffRoleSeeder extends Seeder
                     ['reconciliation_exception', 'RESOLVE'],
                     ['adjustment', 'APPROVE'],
                     ['adjustment', 'REJECT'],
+                    ['adjustment_template', 'VIEW'],
+                    ['adjustment_template', 'APPROVE'],
+                    ['adjustment_template', 'REJECT'],
                 ],
             ],
             'RECONCILIATION_ANALYST' => [
@@ -58,6 +61,10 @@ class StaffRoleSeeder extends Seeder
                     ['reconciliation_exception', 'VIEW'],
                     ['reconciliation_exception', 'RESOLVE'],
                     ['report', 'EXPORT'],
+                    ['adjustment_template', 'VIEW'],
+                    ['adjustment_template', 'PROPOSE'],
+                    ['adjustment_template', 'APPROVE'],
+                    ['adjustment_template', 'REJECT'],
                 ],
             ],
             'AUDITOR' => [

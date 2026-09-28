@@ -52,3 +52,5 @@ GRANT SELECT, INSERT, UPDATE ON staff_role_permissions TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON staff_grants TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON maker_checker_cases TO furaia_app; 
 GRANT SELECT, INSERT, UPDATE ON maker_checker_executions TO furaia_app;
+GRANT SELECT, INSERT, UPDATE ON adjustment_templates TO furaia_app; 
+GRANT SELECT, INSERT, UPDATE ON adjustment_template_reason_codes TO furaia_app;

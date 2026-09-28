@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use Domain\Adjustments\Services\ExecuteAdjustment;
+use Domain\Adjustments\Services\ExecuteAdjustmentCase;
+use Domain\Adjustments\Services\ProposeAdjustment;
 use Domain\Audit\Contracts\AuditSink;
 use Domain\Audit\Contracts\InboxStore;
 use Domain\Audit\Contracts\OutboxConsumer;
@@ -117,6 +120,25 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(MakerCheckerExecutor::class, function (): MakerCheckerExecutor {
             return new MakerCheckerExecutor(
                 audit: app(AuditSink::class),
+            );
+        });
+
+        $this->app->singleton(ProposeAdjustment::class, function (): ProposeAdjustment {
+            return new ProposeAdjustment(
+                makerChecker: app(MakerCheckerService::class),
+            );
+        });
+
+        $this->app->singleton(ExecuteAdjustment::class, function (): ExecuteAdjustment {
+            return new ExecuteAdjustment(
+                posting: app(PostingGateway::class),
+            );
+        });
+
+        $this->app->singleton(ExecuteAdjustmentCase::class, function (): ExecuteAdjustmentCase {
+            return new ExecuteAdjustmentCase(
+                executor: app(MakerCheckerExecutor::class),
+                adjustment: app(ExecuteAdjustment::class),
             );
         });
 
