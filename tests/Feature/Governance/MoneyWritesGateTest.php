@@ -243,6 +243,11 @@ final class MoneyWritesGateTest extends TestCase
             {
                 throw new \RuntimeException('raw exception, not wrapped');
             }
+
+            public function nextPollSeconds(): int
+            {
+                return 0;
+            }
         };
 
         $gate = new DefaultMoneyWritesGate(

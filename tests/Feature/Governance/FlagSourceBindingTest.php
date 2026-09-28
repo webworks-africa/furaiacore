@@ -5,40 +5,26 @@ declare(strict_types=1);
 namespace Tests\Feature\Governance;
 
 use Domain\Governance\Contracts\AppConfigClient;
+use Domain\Governance\Contracts\FlagSnapshotStore;
 use Domain\Governance\Contracts\FlagSource;
 use Domain\Governance\Contracts\MoneyWritesGate;
-use Domain\Governance\Sources\AppConfigFlagSource;
 use Domain\Governance\Sources\ConfigFileFlagSource;
+use Domain\Governance\Sources\RedisBackedFlagSource;
 use RuntimeException;
 use Tests\TestCase;
 
 /**
  * Tests for the FlagSource container binding.
  *
- * These tests exercise the environment guard that lives in the
- * FlagSource singleton closure. The guard fires at the first resolve
- * of FlagSource in a production environment when
- * APPCONFIG_ENVIRONMENT is not "production". It does not fire at
- * boot, so non-money artisan commands boot regardless of the
- * APPCONFIG_ENVIRONMENT value.
+ * The guard fires at the first resolve of FlagSource in a production
+ * environment when APPCONFIG_ENVIRONMENT is not "production". It does
+ * not fire at boot, so non-money artisan commands boot regardless of
+ * APPCONFIG_ENVIRONMENT.
  *
- * Each test sets the application's environment through
- * Application::detectEnvironment() and overrides the AppConfig
- * environment config value directly with config()->set(). It does not
- * use refreshApplication(). Two reasons:
- *
- *   - APP_ENV set through putenv() alone does not change what
- *     app()->environment() returns, because Laravel reads APP_ENV
- *     from the .env file at boot.
- *
- *   - APPCONFIG_ENVIRONMENT set through putenv() alone does not
- *     change what config('governance.appconfig.environment') returns,
- *     because config is loaded once at boot.
- *
- * The test sets both the environment resolver and the config value,
- * and asserts the environment change took effect. A test that expects
- * an exception and silently passes because the environment never
- * changed is worse than no test.
+ * In staging and production, FlagSource resolves to
+ * RedisBackedFlagSource, not AppConfigFlagSource. The refresher
+ * resolves AppConfigFlagSource by class name; API and worker
+ * processes never reach AppConfig.
  *
  * No database access. RefreshDatabase is deliberately not used.
  */
@@ -87,13 +73,9 @@ final class FlagSourceBindingTest extends TestCase
         $this->app->forgetInstance(FlagSource::class);
         $this->app->forgetInstance(MoneyWritesGate::class);
         $this->app->forgetInstance(AppConfigClient::class);
+        $this->app->forgetInstance(FlagSnapshotStore::class);
     }
 
-    /**
-     * Set the process environment, the application's environment
-     * resolver, and the AppConfig environment config value. Assert
-     * that the application environment change took effect.
-     */
     private function setEnvironment(string $appEnv, ?string $appConfigEnv): void
     {
         putenv('APP_ENV='.$appEnv);
@@ -112,9 +94,7 @@ final class FlagSourceBindingTest extends TestCase
             config(['governance.appconfig.environment' => $appConfigEnv]);
         }
 
-        $this->app->forgetInstance(FlagSource::class);
-        $this->app->forgetInstance(MoneyWritesGate::class);
-        $this->app->forgetInstance(AppConfigClient::class);
+        $this->forgetGovernanceBindings();
 
         $this->assertSame(
             $appEnv,
@@ -147,7 +127,7 @@ final class FlagSourceBindingTest extends TestCase
 
         $source = $this->app->make(FlagSource::class);
 
-        $this->assertInstanceOf(AppConfigFlagSource::class, $source);
+        $this->assertInstanceOf(RedisBackedFlagSource::class, $source);
     }
 
     public function test_flag_source_binding_resolves_in_testing_without_invoking_appconfig(): void

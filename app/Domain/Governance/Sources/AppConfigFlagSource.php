@@ -42,15 +42,21 @@ use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
  * On such an error this source does not change its cached value and
  * does not advance refreshedAt.
  *
+ * Poll interval
+ * -------------
+ * nextPollSeconds() returns the interval the upstream most recently
+ * advised, or a configured default when no response has been received.
+ * The caller must not poll earlier than this. This source does not
+ * sleep or poll on its own; it is pulled by the refresher.
+ *
  * Scope of this class
  * -------------------
  * This class provides on-demand refresh with an in-object cache only.
  * It does not provide a shared cache across PHP web workers or across
- * ECS tasks, and it does not poll on a timer. A newly constructed
- * instance in a fresh worker starts with no validated value and must
- * obtain one before the gate will allow money writes. Background
- * polling and a shared bounded cache belong to C3.1/C4, together with
- * the AppConfig Agent or equivalent. See ADR-007.
+ * ECS tasks, and it does not poll on a timer. In staging and
+ * production the shared cache is provided by RedisFlagSnapshotStore
+ * and the poll loop by GovernanceRefresher; this class is used inside
+ * the refresher. See ADR-007 and ADR-009.
  */
 final class AppConfigFlagSource implements FlagSource
 {
@@ -115,5 +121,10 @@ final class AppConfigFlagSource implements FlagSource
         );
 
         return $this->snapshot;
+    }
+
+    public function nextPollSeconds(): int
+    {
+        return $this->client->nextPollSeconds();
     }
 }

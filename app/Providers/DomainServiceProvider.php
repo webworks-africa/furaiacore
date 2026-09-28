@@ -19,11 +19,13 @@ use Domain\Audit\Services\PostgresInboxStore;
 use Domain\Audit\Services\PostgresOutboxPublisher;
 use Domain\Audit\Services\PostgresOutboxWorker;
 use Domain\Governance\Contracts\AppConfigClient;
+use Domain\Governance\Contracts\FlagSnapshotStore;
 use Domain\Governance\Contracts\FlagSource;
 use Domain\Governance\Contracts\MoneyWritesGate;
 use Domain\Governance\Services\DefaultMoneyWritesGate;
 use Domain\Governance\Sources\AppConfigFlagSource;
 use Domain\Governance\Sources\ConfigFileFlagSource;
+use Domain\Governance\Sources\RedisBackedFlagSource;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\Services\PostgresPostingGateway;
 use Domain\Rail\Contracts\CallbackVerifier;
@@ -54,8 +56,12 @@ use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
 use Domain\Transactions\Services\PostgresIdempotencyStore;
+use Illuminate\Redis\Connections\Connection;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\ServiceProvider;
 use Infrastructure\Governance\AwsSdkAppConfigDataClient;
+use Infrastructure\Governance\GovernanceRefresher;
+use Infrastructure\Governance\RedisFlagSnapshotStore;
 use Infrastructure\Governance\SdkAppConfigDataApi;
 use RuntimeException;
 
@@ -176,19 +182,66 @@ final class DomainServiceProvider extends ServiceProvider
 
     private function registerGovernance(): void
     {
+        $this->registerGovernanceStore();
+        $this->registerGovernanceSource();
+        $this->registerGovernanceRefresher();
+        $this->registerGovernanceGate();
+    }
+
+    private function registerGovernanceStore(): void
+    {
+        $this->app->singleton(FlagSnapshotStore::class, function (): FlagSnapshotStore {
+            return new RedisFlagSnapshotStore(
+                connection: static function (): Connection {
+                    /** @var Connection $redis */
+                    $redis = Redis::connection('governance');
+
+                    return $redis;
+                },
+                snapshotKey: (string) config('governance.refresher.snapshot_key'),
+                leaseKey: (string) config('governance.refresher.lease_key'),
+            );
+        });
+    }
+
+    /**
+     * The AppConfig client used inside the refresher.
+     *
+     * The client is configured with explicit retry and timeout
+     * settings so the maximum duration of a single refresh call is a
+     * known quantity, computed by GovernanceRefresher and enforced
+     * against the lease TTL at startup. Without these explicit
+     * settings the SDK would use its own defaults (max_attempts = 3,
+     * exponential delay with jitter) and the bound would not be
+     * calculable.
+     *
+     * max_attempts = 1 disables SDK-level retries entirely. The
+     * refresher's own loop is the retry mechanism, with its own
+     * exponential backoff and logging.
+     */
+    private function registerGovernanceAppConfigClient(): void
+    {
         $this->app->singleton(AppConfigClient::class, function (): AppConfigClient {
             /** @var AwsAppConfigDataClient $sdk */
             $sdk = new AwsAppConfigDataClient([
                 'region' => (string) config('governance.appconfig.region', 'af-south-1'),
                 'version' => 'latest',
+                'max_attempts' => (int) config('governance.appconfig.max_attempts', 1),
+                'http' => [
+                    'timeout' => (int) config('governance.appconfig.refresh_timeout_seconds', 10),
+                    'connect_timeout' => (int) config('governance.appconfig.connect_timeout_seconds', 3),
+                ],
             ]);
 
             return new AwsSdkAppConfigDataClient(
                 client: new SdkAppConfigDataApi($sdk),
-                defaultNextPollSeconds: (int) config('governance.appconfig.poll_seconds', 30),
+                defaultNextPollSeconds: (int) config('governance.appconfig.min_poll_seconds', 30),
             );
         });
+    }
 
+    private function registerGovernanceSource(): void
+    {
         $this->app->singleton(FlagSource::class, function (): FlagSource {
             if ($this->app->environment('local', 'testing')) {
                 return new ConfigFileFlagSource(
@@ -198,28 +251,54 @@ final class DomainServiceProvider extends ServiceProvider
 
             $appConfigEnvironment = (string) config('governance.appconfig.environment');
 
-            // Fail closed on the money-writes path. This guard fires
-            // at the first resolve of FlagSource, which is the first
-            // money-writes decision, not at boot. Every artisan
-            // command that does not resolve FlagSource boots fine
-            // even with a misconfigured APPCONFIG_ENVIRONMENT.
             if ($this->app->environment('production') && $appConfigEnvironment !== 'production') {
                 throw new RuntimeException(
                     'APPCONFIG_ENVIRONMENT must be "production" when APP_ENV is production. '
-                    .'Refusing to construct the AppConfig flag source with environment "'
+                    .'Refusing to construct the governance source with environment "'
                     .$appConfigEnvironment.'".'
                 );
             }
 
-            return new AppConfigFlagSource(
-                client: app(AppConfigClient::class),
-                application: (string) config('governance.appconfig.application'),
-                environment: $appConfigEnvironment,
-                profile: (string) config('governance.appconfig.profile'),
+            return new RedisBackedFlagSource(
+                store: app(FlagSnapshotStore::class),
                 key: (string) config('governance.appconfig.flag_key'),
             );
         });
 
+        $this->app->singleton(AppConfigFlagSource::class, function (): AppConfigFlagSource {
+            $this->registerGovernanceAppConfigClient();
+
+            return new AppConfigFlagSource(
+                client: app(AppConfigClient::class),
+                application: (string) config('governance.appconfig.application'),
+                environment: (string) config('governance.appconfig.environment'),
+                profile: (string) config('governance.appconfig.profile'),
+                key: (string) config('governance.appconfig.flag_key'),
+            );
+        });
+    }
+
+    private function registerGovernanceRefresher(): void
+    {
+        $this->app->singleton(GovernanceRefresher::class, function (): GovernanceRefresher {
+            return new GovernanceRefresher(
+                source: app(AppConfigFlagSource::class),
+                store: app(FlagSnapshotStore::class),
+                leaseTtlSeconds: (int) config('governance.refresher.lease_ttl_seconds'),
+                reacquireBackoffSeconds: (int) config('governance.refresher.reacquire_backoff_seconds'),
+                minPollSeconds: (int) config('governance.appconfig.min_poll_seconds'),
+                freshnessBoundSeconds: (int) config('governance.appconfig.max_snapshot_age_seconds'),
+                clockSkewToleranceSeconds: (int) config('governance.refresher.clock_skew_tolerance_seconds'),
+                refreshTimeoutSeconds: (int) config('governance.appconfig.refresh_timeout_seconds', 10),
+                connectTimeoutSeconds: (int) config('governance.appconfig.connect_timeout_seconds', 3),
+                maxAttempts: (int) config('governance.appconfig.max_attempts', 1),
+                leaseSafetyMarginSeconds: (int) config('governance.refresher.lease_safety_margin_seconds', 10),
+            );
+        });
+    }
+
+    private function registerGovernanceGate(): void
+    {
         $this->app->singleton(MoneyWritesGate::class, function (): MoneyWritesGate {
             return new DefaultMoneyWritesGate(
                 source: app(FlagSource::class),

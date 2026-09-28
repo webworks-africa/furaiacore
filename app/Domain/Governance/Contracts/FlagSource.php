@@ -34,4 +34,21 @@ interface FlagSource
      * obtain a fresh value.
      */
     public function refresh(): FlagSnapshot;
+
+    /**
+     * Return the interval in seconds that this source advises between
+     * refresh attempts, or 0 if this source has no upstream advice.
+     *
+     * For AppConfigFlagSource this is the NextPollIntervalInSeconds
+     * the upstream most recently advised. For ConfigFileFlagSource and
+     * RedisBackedFlagSource it is 0; those sources have no upstream
+     * poll interval and the caller applies its configured minimum.
+     *
+     * The caller is responsible for honoring the advice: it must not
+     * poll earlier than this interval. If the advised interval cannot
+     * maintain the caller's freshness bound, the caller logs a
+     * critical alert and lets the snapshot age out rather than polling
+     * earlier.
+     */
+    public function nextPollSeconds(): int;
 }

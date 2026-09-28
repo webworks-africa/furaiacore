@@ -14,6 +14,9 @@ use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
  *
  * Not used in production. Not registered as the default binding in
  * staging or production environments.
+ *
+ * nextPollSeconds() returns 0 because this source has no upstream poll
+ * interval. The caller applies its configured minimum.
  */
 final class ConfigFileFlagSource implements FlagSource
 {
@@ -35,9 +38,7 @@ final class ConfigFileFlagSource implements FlagSource
         $value = config('governance.money_writes_enabled');
 
         if (! is_bool($value)) {
-            throw new MoneyWritesGateUnavailableException(
-                'config governance.money_writes_enabled is missing or not a boolean.'
-            );
+            throw new MoneyWritesGateUnavailableException;
         }
 
         $this->snapshot = new FlagSnapshot(
@@ -48,6 +49,11 @@ final class ConfigFileFlagSource implements FlagSource
         );
 
         return $this->snapshot;
+    }
+
+    public function nextPollSeconds(): int
+    {
+        return 0;
     }
 
     private function readFromConfig(): FlagSnapshot

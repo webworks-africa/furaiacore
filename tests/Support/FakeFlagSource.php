@@ -11,6 +11,10 @@ use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
 /**
  * Deterministic test double. Tests control the snapshot directly and
  * can make refresh() succeed, fail, or return a stale value.
+ *
+ * nextPollSeconds() returns the value the test configured, or 0 by
+ * default, so tests that need to exercise the refresher's adherence
+ * to the advised interval can set it explicitly.
  */
 final class FakeFlagSource implements FlagSource
 {
@@ -19,6 +23,8 @@ final class FakeFlagSource implements FlagSource
     private bool $refreshShouldThrow = false;
 
     private ?FlagSnapshot $refreshResult = null;
+
+    private int $nextPollSeconds = 0;
 
     public function __construct(
         private readonly string $key = 'furaia.money_writes_enabled',
@@ -34,7 +40,7 @@ final class FakeFlagSource implements FlagSource
     public function refresh(): FlagSnapshot
     {
         if ($this->refreshShouldThrow) {
-            throw new MoneyWritesGateUnavailableException('FakeFlagSource configured to fail refresh.');
+            throw new MoneyWritesGateUnavailableException;
         }
 
         if ($this->refreshResult !== null) {
@@ -51,6 +57,16 @@ final class FakeFlagSource implements FlagSource
         );
 
         return $this->snapshot;
+    }
+
+    public function nextPollSeconds(): int
+    {
+        return $this->nextPollSeconds;
+    }
+
+    public function setNextPollSeconds(int $seconds): void
+    {
+        $this->nextPollSeconds = $seconds;
     }
 
     public function setFresh(bool $value): void

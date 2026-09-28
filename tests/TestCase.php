@@ -8,12 +8,32 @@ use Domain\Identity\Models\Customer;
 use Domain\Identity\Models\LegalEntity;
 use Domain\Identity\Services\IssueSandboxToken;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Mockery;
 
 abstract class TestCase extends BaseTestCase
 {
     protected string $testTenantId = '00000000-0000-7000-8000-000000000002';
 
     protected string $testPrincipalId = '00000000-0000-7000-8000-000000000001';
+
+    /**
+     * Release Mockery mocks after each test.
+     *
+     * Every test that calls Log::spy() or creates a Mockery mock
+     * registers it with Mockery's global container. Without this
+     * cleanup, the mocks and their recorded calls accumulate for the
+     * lifetime of the PHP process, and a test class with many tests
+     * exhausts the CLI memory limit. The class_exists guard keeps the
+     * base test working if Mockery is ever removed from require-dev.
+     */
+    protected function tearDown(): void
+    {
+        if (class_exists(Mockery::class)) {
+            Mockery::close();
+        }
+
+        parent::tearDown();
+    }
 
     protected function authenticateAsCustomer(): string
     {

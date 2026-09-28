@@ -43,39 +43,50 @@ this repository. Update it whenever a batch is completed.
   money writes are disabled. Committed.
 - C3: AWS AppConfig flag source for the money-writes gate. Adds
   `aws/aws-sdk-php` pinned at `3.372.0`. `AppConfigClient` contract in
-  the domain layer; `AwsSdkAppConfigDataClient` in
-  `Infrastructure\Governance` is the only class that imports the AWS
-  SDK. `AppConfigFlagSource` implements `FlagSource` with on-demand
-  refresh and fail-closed behavior. See ADR-007. Committed.
+  the domain layer; `SdkAppConfigDataApi` is the only class that
+  references the SDK client; `AwsSdkAppConfigDataClient` depends on
+  the `AwsAppConfigDataApi` interface. `AppConfigFlagSource` implements
+  `FlagSource` with on-demand refresh and fail-closed behavior. See
+  ADR-007. Committed.
+- C3.1: supervised governance refresher and shared Redis snapshot.
+  Adds `FlagSnapshotStore` and `RedisFlagSnapshotStore` (atomic
+  publication guarded by a lease token, verified by Lua), 
+  `RedisBackedFlagSource` for API and worker processes, and
+  `GovernanceRefresher` as a long-lived command. The refresher owns
+  the AppConfig session token, renews the lease independently of the
+  upstream call, and validates at startup that the lease TTL exceeds
+  the maximum total refresh duration (computed from the configured
+  per-request timeout, connect timeout, and SDK retry limit) plus a
+  safety margin. `composer audit` runs non-blocking in CI. See
+  ADR-009. Committed.
+
+## Code complete, not operationally complete
+
+C3.1 is **code complete** as of its commit. It is not
+**operationally complete**. The distinction matters: code complete
+means the tests pass; operationally complete means the deployment
+behaves.
+
+C3.1 becomes operationally complete only after C4 runs the refresher
+and Redis in staging and exercises, in that environment:
+
+- Refresher restart and standby takeover.
+- Redis outage and recovery.
+- AppConfig outage and recovery.
+- The observed behavior of money writes during each of the above,
+  confirming that they failed closed and then resumed.
+
+Until then, the ROADMAP records C3.1 as code complete.
 
 ## Not started
 
-### C3.1 — AppConfig polling and shared cache
-Not started. Depends on the C3 adapter. Two options, not yet chosen:
-
-- A scheduled `php artisan governance:refresh-flag` command with a
-  shared bounded cache (Redis or the database), or
-- The AppConfig Agent sidecar with a local HTTP endpoint, which the
-  `AppConfigClient` implementation would read from instead of calling
-  the AppConfig Data API directly.
-
-Until one of those lands, `AppConfigFlagSource` provides on-demand
-refresh with an in-object cache only. It does not provide a shared
-cache across PHP web workers or across ECS tasks, and a fresh worker
-starts with no validated value. See ADR-007, "What this ADR does not
-cover."
-
-### Cleanup: remove the vestigial User model
-
-`App\Models\User`, the `users` table, the `UserFactory`, and the
-`config/auth.php` binding that points at them are inherited from the
-Laravel skeleton and are not used. The repo's authentication
-boundaries are `SandboxAuthMiddleware` and `StaffAuthMiddleware`,
-neither of which uses Laravel's auth guard.
-
-Not urgent. The advisory triage in ADR-008 does not depend on this
-cleanup. Schedule when there is a clear reason to, or when the
-Sanctum middleware registration is reworked.
+### C3.2 — Alarm on repeated gate unavailability
+Not started. Independent of C4. Adds a CloudWatch (or equivalent)
+metric and alarm on repeated `MONEY_WRITES_GATE_UNAVAILABLE` outcomes
+and on `governance.refresher.advised_interval_exceeds_freshness`
+critical logs. Channel and threshold decisions belong to the
+deployment. Can be scoped as a small batch once the alarm target is
+chosen.
 
 ### C4 — AWS deployment controls and staff identity
 Scope (each sub-item is its own batch and its own ADR):
@@ -93,33 +104,39 @@ Scope (each sub-item is its own batch and its own ADR):
 - Two-person approval for AppConfig changes: IAM separation between
   config authors and config deployers, or AWS Change Manager in
   front.
+- Run the C3.1 refresher as a supervised process, with Redis
+  reachable from API and worker tasks, and exercise the C3.1
+  operational completion conditions listed above.
 
-### Laravel framework advisory triage
-Completed. See ADR-008.
+### Laravel 12 upgrade
+Not started. **Scheduled before operational deployment.** An
+end-of-life framework is a standing risk independent of whether any
+one advisory is currently reachable. The upgrade is not a one-line
+change: `nunomaduro/collision v8.5.0` conflicts with
+`laravel/framework >=12.0.0`, and `laravel/framework v12.0.0`
+requires `brick/math ^0.11|^0.12` while a newer version is installed.
+The upgrade touches `composer.json`, the test base class, possibly
+PHPUnit and `larastan/larastan`, and every test in the suite. It
+needs its own ADR.
 
-Three advisories against `laravel/framework` v11.56.1 are triaged as
-not reachable from current application code, with a recorded
-uncertainty on the email advisory. `composer audit` runs non-blocking
-in CI. The Laravel 12 upgrade is scheduled before operational
-deployment; an end-of-life framework is a standing risk independent
-of whether any one advisory is currently reachable.
+Three advisories against `laravel/framework ^11.0` are currently
+accepted with recorded reachability evidence in ADR-008. The upgrade
+is scheduled regardless of whether those particular paths remain
+unreachable.
 
-Full reachability investigation, owner, and review date are in
-ADR-008.
-
-### Testing discipline for guards and fail-closed branches
-Not started. Applies to all future batches.
-
-Every guard has a positive test (fires when it should) and a negative
-test (does not fire when it should not). Every branch that fails
-closed is exercised in both directions.
+### Cleanup: remove the vestigial User model
+Not started. `App\Models\User`, the `users` table, the `UserFactory`,
+and the `config/auth.php` binding that points at them are inherited
+from the Laravel skeleton and are not used. The repo's authentication
+boundaries are `SandboxAuthMiddleware` and `StaffAuthMiddleware`,
+neither of which uses Laravel's auth guard. Not urgent. Schedule when
+there is a clear reason to, or when the Sanctum middleware
+registration is reworked.
 
 ### Operational R1 hardening
 - Rate-limit enforcement behind the advisory headers.
 - DR and backup exercises against RPO 5 min / RTO 2 h.
 - Operations console, read-only first.
-- Alarm and monitoring on repeated `MONEY_WRITES_GATE_UNAVAILABLE`
-  outcomes from the money-writes gate.
 
 ## External gates
 

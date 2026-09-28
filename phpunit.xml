@@ -17,6 +17,9 @@
             <directory>app</directory>
         </include>
     </source>
+    <extensions>
+        <bootstrap class="Tests\Extensions\FailOnSkippedInCiExtension" />
+    </extensions>
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
@@ -35,7 +38,7 @@
         <env name="STAFF_AUTH_DEFAULT_TTL_HOURS" value="8"/>
         <env name="STAFF_AUTH_MAX_TTL_HOURS" value="24"/>
 
-                <env name="SANDBOX_AUTH_ENABLED" value="true"/>
+        <env name="SANDBOX_AUTH_ENABLED" value="true"/>
         <env name="SANDBOX_AUTH_DEFAULT_TTL_HOURS" value="24"/>
         <env name="SANDBOX_AUTH_MAX_TTL_HOURS" value="72"/>
     </php>

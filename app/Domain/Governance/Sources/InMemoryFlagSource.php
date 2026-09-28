@@ -13,6 +13,11 @@ use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
  * exposes setters to simulate fresh, stale, and unavailable states.
  *
  * Not used in production. Not registered as the default binding.
+ *
+ * nextPollSeconds() returns 0: this source has no upstream poll
+ * interval. A caller that needs to exercise the refresher's adherence
+ * to an advised interval uses FakeFlagSource, which exposes
+ * setNextPollSeconds().
  */
 final class InMemoryFlagSource implements FlagSource
 {
@@ -32,7 +37,7 @@ final class InMemoryFlagSource implements FlagSource
     public function refresh(): FlagSnapshot
     {
         if (! $this->snapshot->available) {
-            throw new MoneyWritesGateUnavailableException('In-memory source has no value to refresh.');
+            throw new MoneyWritesGateUnavailableException;
         }
 
         $this->snapshot = new FlagSnapshot(
@@ -43,6 +48,11 @@ final class InMemoryFlagSource implements FlagSource
         );
 
         return $this->snapshot;
+    }
+
+    public function nextPollSeconds(): int
+    {
+        return 0;
     }
 
     public function set(bool $value, ?\DateTimeImmutable $refreshedAt = null): void
