@@ -170,4 +170,39 @@ production deployment cannot silently read the staging flag.
   command path until C3.1 or the AppConfig Agent lands.
 - The `laravel/framework` advisories present in the repository are not
   addressed by this ADR and are not in scope. They are tracked in
-  `docs/ROADMAP.md` under "Laravel framework advisory triage."
+  `docs/ROADMAP.md` under "Laravel framework advisory triage.
+  
+  
+## Amendment: retry-time token rejection
+
+The first version of `AwsSdkAppConfigDataClient` did not wrap failures on
+the retry that follows a rejected configuration token. The retry call sat
+outside the enclosing try/catch, so a second `BadRequestException` on the
+retry — or any other exception raised by the retry — propagated out of
+`AppConfigClient::fetch()` as a raw `Aws\Exception\AwsException`. That
+violated the failure contract this ADR documents:
+
+- `AppConfigClient` implementations must surface every failure as
+  `MoneyWritesGateUnavailableException`.
+- `FlagSource` implementations must surface every failure as
+  `MoneyWritesGateUnavailableException`.
+
+The gate did still fail closed, because `DefaultMoneyWritesGate::check()`
+catches `\Throwable` around the refresh call and returns
+`GateDecision::unavailable(...)`. But the fail-closed behavior depended on
+that catch rather than on the adapter honoring its own contract, and a
+future narrowing of that catch to only `MoneyWritesGateUnavailableException`
+would have turned the path into a fail-open.
+
+The fix wraps the retry in its own try/catch and surfaces every retry
+failure as `MoneyWritesGateUnavailableException`. The retry is attempted
+exactly once. A companion test in `MoneyWritesGateTest` documents the
+safety net by asserting that the gate fails closed when a `FlagSource`
+throws a raw exception that is not `MoneyWritesGateUnavailableException`.
+
+This amendment exists because the defect was found by the C3 test batch,
+not before it. The lesson recorded in the ROADMAP under "Testing discipline
+for guards and fail-closed branches" is that every branch that fails closed
+must be exercised in both directions; this path was not, and the omission
+is why the defect was not caught in the C3 batch itself.  
+  "
