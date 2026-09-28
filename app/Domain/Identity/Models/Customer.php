@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property CustomerState $state
  * @property string $risk_tier
  * @property string $kyc_version
+ * @property string|null $idempotency_key
  * @property Carbon $created_at
  */
 class Customer extends Model
@@ -35,6 +36,7 @@ class Customer extends Model
         'state',
         'risk_tier',
         'kyc_version',
+        'idempotency_key',
     ];
 
     /**

@@ -59,7 +59,7 @@ class AdjustmentTemplate extends Model
         ];
     }
 
-   /**
+    /**
      * @return HasMany<AdjustmentTemplateReasonCode, AdjustmentTemplate>
      */
     public function reasonCodes(): HasMany

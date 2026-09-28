@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $tenant_id
  * @property string $currency
  * @property string $code
+ * @property string|null $product_code
  * @property AccountOwnerKind $owner_kind
  * @property string|null $owner_id
  * @property AccountClass $class
@@ -43,6 +44,7 @@ class Account extends Model
         'tenant_id',
         'currency',
         'code',
+        'product_code',
         'owner_kind',
         'owner_id',
         'class',

@@ -15,7 +15,7 @@ abstract class TestCase extends BaseTestCase
 
     protected string $testPrincipalId = '00000000-0000-7000-8000-000000000001';
 
-    protected function authenticateAsCustomer(): string
+        protected function authenticateAsCustomer(): string
     {
         $le = LegalEntity::query()->firstOrFail();
 
@@ -27,9 +27,9 @@ abstract class TestCase extends BaseTestCase
                 'legal_entity_id' => $le->id,
                 'tenant_id' => $this->testTenantId,
                 'identity_ref' => 'test-principal-1',
-                'state' => 'VERIFIED',
-                'risk_tier' => 'LOW',
-                'kyc_version' => 'sandbox',
+                'state' => 'NOT_STARTED',
+                'risk_tier' => 'UNASSESSED',
+                'kyc_version' => 'none',
             ]);
         }
 
@@ -50,5 +50,20 @@ abstract class TestCase extends BaseTestCase
     protected function bearer(string $token): array
     {
         return ['Authorization' => 'Bearer '.$token];
+    }
+
+    protected function authenticateAsCustomerInTenant(string $tenantId): string
+    {
+        $le = LegalEntity::query()->firstOrFail();
+
+        $issued = app(IssueSandboxToken::class)->issue(
+            subjectKind: 'CUSTOMER',
+            subjectId: '00000000-0000-7000-8000-0000000000'.substr($tenantId, -2),
+            tenantId: $tenantId,
+            label: 'cross-tenant-test',
+            ttlHours: 1,
+        );
+
+        return $issued['token'];
     }
 }

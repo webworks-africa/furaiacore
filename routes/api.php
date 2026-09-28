@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use App\Http\Controllers\V1\AccountController;
 use App\Http\Controllers\V1\CollectionController;
+use App\Http\Controllers\V1\CustomerController;
 use App\Http\Controllers\V1\InternalTransferController;
 use App\Http\Controllers\V1\MeController;
+use App\Http\Controllers\V1\OpenAccountController;
 use App\Http\Controllers\V1\OperationController;
 use App\Http\Controllers\V1\PayoutController;
+use App\Http\Controllers\V1\SandboxVerificationController;
 use App\Http\Controllers\V1\WebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,7 +22,11 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('sandbox.auth')->group(function (): void {
         Route::get('/me', MeController::class);
 
+        Route::post('/customers', [CustomerController::class, 'store']);
+        Route::post('/sandbox/customers/{id}/verify', SandboxVerificationController::class);
+
         Route::get('/accounts', [AccountController::class, 'index']);
+        Route::post('/accounts', OpenAccountController::class);
         Route::get('/accounts/{id}/statement', [AccountController::class, 'statement']);
 
         Route::post('/transfers/internal', InternalTransferController::class);
