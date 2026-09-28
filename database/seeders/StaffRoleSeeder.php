@@ -39,6 +39,10 @@ class StaffRoleSeeder extends Seeder
                     ['adjustment_template', 'VIEW'],
                     ['adjustment_template', 'APPROVE'],
                     ['adjustment_template', 'REJECT'],
+                    ['kyc_transition', 'VIEW'],
+                    ['kyc_transition', 'VIEW_EVIDENCE'],
+                    ['kyc_transition', 'APPROVE'],
+                    ['kyc_transition', 'REJECT'],
                 ],
             ],
             'RECONCILIATION_ANALYST' => [
@@ -48,6 +52,9 @@ class StaffRoleSeeder extends Seeder
                     ['reconciliation_exception', 'VIEW'],
                     ['reconciliation_exception', 'VIEW_EVIDENCE'],
                     ['reconciliation_exception', 'PROPOSE'],
+                    ['kyc_transition', 'VIEW'],
+                    ['kyc_transition', 'VIEW_EVIDENCE'],
+                    ['kyc_transition', 'PROPOSE'],
                 ],
             ],
             'FINANCE_CONTROLLER' => [
@@ -65,6 +72,10 @@ class StaffRoleSeeder extends Seeder
                     ['adjustment_template', 'PROPOSE'],
                     ['adjustment_template', 'APPROVE'],
                     ['adjustment_template', 'REJECT'],
+                    ['kyc_transition', 'VIEW'],
+                    ['kyc_transition', 'VIEW_EVIDENCE'],
+                    ['kyc_transition', 'APPROVE'],
+                    ['kyc_transition', 'REJECT'],
                 ],
             ],
             'AUDITOR' => [
@@ -75,6 +86,8 @@ class StaffRoleSeeder extends Seeder
                     ['reconciliation_exception', 'VIEW'],
                     ['audit_event', 'VIEW'],
                     ['report', 'EXPORT'],
+                    ['kyc_transition', 'VIEW'],
+                    ['kyc_transition', 'VIEW_EVIDENCE'],
                 ],
             ],
             'ADMIN' => [
