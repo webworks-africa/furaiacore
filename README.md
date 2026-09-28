@@ -1,36 +1,101 @@
 # Furaia
 
-Kenya shilling e-money core. Phase 0 synthetic R1 build.
+Kenya shilling e-money core.
 
 ## Status
 
-R1 synthetic is functionally complete and green in CI.
+**Synthetic money-processing core: complete.**
+**Operational R1 backend: partially implemented. Not ready for operational or live-money use.**
 
-Implemented:
+The ledger, transaction engine, outbox, audit, reconciliation, sandbox identity, staff permissions, and maker-checker are implemented and tested. Real KYC, real rail integration, staff SSO, and several operational controls remain. Those require external decisions or contracts before they can be built or enabled.
 
-- Ledger core with `post_journal` as the only money-write gateway.
-- Locked runtime role (`furaia_app`) with no direct DML on `journals`, `journal_lines`, `account_balances`.
-- Internal transfers, collections, and payouts with idempotency and typed error handling.
-- Hold lifecycle with UNKNOWN-aware expiry.
-- Fake rail adapter for outbound and inbound, HMAC-signed callbacks.
-- Outbox with at-least-once delivery, inbox dedup, dead-letter.
-- Immutable audit hash chain.
-- Reconciliation engine: observations, exact matching, exceptions, idempotent file re-ingestion.
-- Daily reconciliation equation and tie-out.
-- `X-Request-Id` on every response, validated if incoming.
-- Rate-limit headers as advisory.
-- Uniform error envelope produced by `ErrorResponder`.
-- Contract tests across all implemented R1 routes.
-- CI runs `migrate:fresh --seed`, `furaia:apply-grants`, Pint, PHPStan, and the full test suite on every push.
+External gates that are not engineering decisions:
 
-Out of scope for R1: real rail integration, FX, cross-border, rewards, credit, partner self-service, and AI authorization.
+- **G01/G02** — issuer/sponsor structure and safeguarding model. Legal and CBK.
+- **Real KYC provider** — selection and contract.
+- **Real rail provider** — selection and certification against the provider's actual submission, callback, inquiry, timeout, and settlement semantics.
+- **Staff SSO** — identity provider selection.
+
+Everything below the "Implemented" heading has tests. Everything below the "Not implemented" heading does not.
+
+## Implemented
+
+**Ledger and money core**
+- `post_journal` is the only application financial posting gateway.
+- `furaia_app` runtime role has no direct DML on `journals`, `journal_lines`, or `account_balances`.
+- Balanced double-entry enforcement by currency and legal entity.
+- Reversal via `original_journal_id` with one reversal per original.
+
+**Transaction engine**
+- Internal transfers with idempotency and fingerprint validation.
+- Collections (inbound) with PT-03 and PT-04 postings.
+- Payouts (outbound) with hold reserve, capture, release, PT-05, PT-06, PT-07.
+- Typed domain exceptions mapped to HTTP status codes at the boundary.
+
+**Rail**
+- `RailAdapter` contract.
+- Synthetic `FakeRailAdapter` with HMAC-SHA256 callbacks and a deterministic scenario store.
+- Provider callback ingestion with signature verification over raw bytes.
+- `UNKNOWN` on ambiguous provider outcomes. `UNKNOWN` blocks hold expiry.
+
+**Outbox and audit**
+- Transactional outbox, at-least-once delivery, inbox dedup, dead-letter after max attempts.
+- Immutable audit hash chain. Audit events committed with the business transaction.
+
+**Reconciliation**
+- External observation ingestion with exact matching on provider reference, currency, amount, direction.
+- Reconciliation exceptions for unmatched, duplicate, and amended observations.
+- Daily reconciliation equation.
+- Reconciliation runner keyed on `(provider, legal_entity_id, currency, statement_date, source_sha256)`.
+- Idempotent replay of the same file.
+- Amended-file detection opens an `AMENDED_FILE` exception instead of overwriting prior observations.
+- Threshold decisions with alert delivery tracking.
+
+**Identity, permissions, and approvals**
+- Sandbox authentication tokens: hash-only storage, revocation, TTL bounds, disabled in production.
+- Per-principal ownership enforcement inside command handlers and read queries.
+- Staff credentials stored separately from sandbox tokens.
+- Staff roles, grants scoped by tenant and legal entity, and separation-of-duties enforcement.
+- Maker-checker with frozen payloads, hash verification, guarded version transitions, idempotent execution, and audit events.
+
+**Privileged actions**
+- Reconciliation exception resolution via maker-checker, guarded on exception version, state, severity, category, and evidence hash.
+- PT-15 manual adjustment via maker-checker with approved templates and reason codes. No generic balancing template exists.
+
+**Customer-facing**
+- Customer creation under the authenticated sandbox principal.
+- Synthetic KYC via a sandbox-namespaced route. Explicitly labeled synthetic.
+- Account opening with a versioned product and legal-entity policy registry.
+- Zero-balance projection created atomically with the account.
+- One approved product per customer enforced by a unique index.
+
+**HTTP hygiene**
+- `X-Request-Id` on every response, validated when incoming.
+- Rate limit headers (advisory; enforcement not yet implemented).
+- Uniform error envelope via `ErrorResponder`.
+
+**Tests and CI**
+- Contract tests for all implemented R1 routes.
+- Ownership tests for cross-principal and cross-tenant denial.
+- CI runs `migrate:fresh --seed`, `furaia:apply-grants`, Pint, PHPStan at level 8, and the full test suite on every push.
+
+## Not implemented
+
+- Real KYC provider integration. The state machine exists; the provider does not.
+- Real rail adapter. The `RailAdapter` interface exists; the certified provider implementation does not.
+- Staff SSO. Synthetic credentials are clearly labeled.
+- Rate-limit enforcement.
+- Deployment controls: two-person production approval, monetary feature flags, workload identity, KMS binding in staging and production.
+- DR and backup exercises against the RPO 5 min / RTO 2 h target.
+- Operations console.
+- Multi-currency, cross-border, rewards, credit, partner platform, AI authorization.
 
 ## Requirements
 
-- PHP 8.2+ with extensions `pdo_pgsql`, `pgsql`, `bcmath`
+- PHP 8.2+ with `pdo_pgsql`, `pgsql`, `bcmath`
 - Composer 2
 - PostgreSQL 17
-- Git
+- Node 18+ only if you build a frontend
 
 ## Local setup
 
@@ -48,14 +113,41 @@ Create the database and roles once:
 
 Configure `.env`:
 
+    APP_NAME=Furaia
+    APP_ENV=local
+    APP_DEBUG=true
+    APP_TIMEZONE=UTC
+    APP_URL=http://localhost:8000
+
     DB_CONNECTION=pgsql
     DB_HOST=127.0.0.1
     DB_PORT=5432
     DB_DATABASE=furaia_dev
     DB_USERNAME=furaia_migrator
     DB_PASSWORD=change_me_migrator
+
     DB_APP_USERNAME=furaia_app
     DB_APP_PASSWORD=change_me_app
+
+    CACHE_STORE=database
+    SESSION_DRIVER=database
+    QUEUE_CONNECTION=database
+
+    SANDBOX_AUTH_ENABLED=true
+    SANDBOX_AUTH_DEFAULT_TTL_HOURS=24
+    SANDBOX_AUTH_MAX_TTL_HOURS=72
+
+    STAFF_AUTH_ENABLED=true
+    STAFF_AUTH_DEFAULT_TTL_HOURS=8
+    STAFF_AUTH_MAX_TTL_HOURS=24
+
+    RAIL_DRIVER=fake
+    RAIL_FAKE_KEY_K1=fake-secret-k1
+    RAIL_FAKE_KEY_K2=fake-secret-k2
+    RAIL_HOLD_EXPIRY_MINUTES=30
+
+    RECON_WARN_THRESHOLD_MINOR=10000
+    RECON_BREACH_THRESHOLD_MINOR=100000
 
 Install and bootstrap:
 
@@ -72,35 +164,42 @@ Install and bootstrap:
 
 ## Commands
 
-    php artisan furaia:apply-grants       Re-apply runtime grants after migrate:fresh.
-    php artisan furaia:outbox-publish     Dispatch pending outbox events (one-shot).
-    php artisan furaia:outbox-publish --loop
-                                          Loop until interrupted.
-    php artisan furaia:expire-holds       Expire stale ACTIVE holds.
-    php artisan furaia:reconcile-daily    Compute the daily reconciliation equation.
+    php artisan furaia:apply-grants
+    php artisan furaia:outbox-publish [--loop]
+    php artisan furaia:expire-holds
+    php artisan furaia:reconcile-daily [--date=YYYY-MM-DD] [--currency=KES]
+    php artisan furaia:reconcile-run [--date=YYYY-MM-DD] [--currency=KES]
+    php artisan furaia:expire-maker-checker-cases
+    php artisan furaia:sandbox-issue-token --subject-kind=CUSTOMER --subject-id=<uuid> --tenant-id=<uuid> --label=dev
+    php artisan furaia:sandbox-revoke-token --token=<plaintext>
+    php artisan furaia:staff-issue-credential --staff=<uuid> --label=dev
+    php artisan furaia:staff-revoke-credential --token=<plaintext>
+    php artisan furaia:staff-grant-role --staff=<uuid> --role=<code> --tenant=<uuid> --legal-entity=<uuid>
+
+## Configuration invariants
+
+- **App timezone is UTC.** Do not change `APP_TIMEZONE`.
+- **Database connections must carry `'timezone' => 'UTC'`.** Removing that key causes timestamptz columns to store values in the server's local timezone and breaks every timestamp comparison.
+- **Sandbox auth and staff auth are disabled in production.** Both middleware reject requests when `app()->environment() === 'production'`.
+- **Synthetic credentials are labeled.** Sandbox verification responses include `"synthetic": true`. Staff credentials include a `synthetic` column that is always true in this build.
+
+## Security model
+
+- Customer routes use `sandbox.auth`. Provider callbacks use HMAC only. Staff routes use `staff.auth`. The three do not substitute for each other.
+- Sandbox tokens cannot authenticate staff routes. Staff credentials cannot authenticate customer routes.
+- Ownership is enforced in command handlers and read queries, not just at the controller.
+- Every privileged action produces an audit event.
+- No AI output can post a journal, change a limit, or approve KYC.
+- Money writes fail closed if the ledger, idempotency, or policy layer is unavailable.
 
 ## Running the synthetic rail end-to-end
 
-1. Submit a payout:
-
-        POST /api/v1/payouts
-
-   Returns `202` with an operation id.
-
-2. Dispatch the outbox:
-
-        php artisan furaia:outbox-publish
-
-   The FakeRailAdapter submits the instruction and moves it to `SUBMITTED`.
-
-3. Send a signed callback:
-
-        POST /api/v1/webhooks/fake
-
-   HMAC-SHA256 over `timestamp.body`. Signature header `X-Fake-Signature`,
-   key id `X-Fake-Signature-Kid`, timestamp `X-Fake-Timestamp`.
-
-4. Settle or fail. PT-06 on success. PT-07 on failure.
+1. Submit a payout: `POST /api/v1/payouts`. Returns `202` with an operation id.
+2. Dispatch the outbox: `php artisan furaia:outbox-publish`. The `FakeRailAdapter` submits the instruction and moves it to `SUBMITTED`.
+3. Send a signed callback to `POST /api/v1/webhooks/fake`. Signature is HMAC-SHA256 over `timestamp.body`.
+4. Reconciliation: register a fake statement via `FakeStatementSource`, then `php artisan furaia:reconcile-run`.
+5. Make a manual adjustment: propose a case, approve it with a distinct checker, execute.
+6. Resolve a reconciliation exception: propose, approve, execute.
 
 ## Invariants enforced by tests
 
@@ -113,13 +212,15 @@ Install and bootstrap:
 - Duplicate webhook event IDs are deduplicated.
 - Conflicting callbacks open `EXCEPTION` and preserve both events.
 - Outbox at-least-once with inbox dedup and dead-letter after max attempts.
-- Every response carries `X-Request-Id`; incoming request ids are validated.
+- Every response carries `X-Request-Id`. Incoming request ids are validated.
 - Every route has a contract test.
-
-## Runtime roles
-
-- `furaia_migrator` — owns the schema, runs migrations, owns `post_journal`.
-- `furaia_app` — runtime role; no direct DML on posted ledger tables.
+- Cross-principal and cross-tenant access is denied.
+- Proposer cannot approve their own maker-checker case.
+- Prior actors cannot approve the same case.
+- A case that is expired, rejected, or cancelled cannot execute.
+- A case with a modified payload cannot execute.
+- Repeated execution with the same idempotency key does not post twice.
+- A failed ingestion of a statement does not affect prior completed runs.
 
 ## Documentation
 
@@ -132,5 +233,5 @@ Install and bootstrap:
 - Every monetary movement is a balanced journal.
 - Every external result is authenticated, deduplicated, and reconciled.
 - An ambiguous rail timeout is `UNKNOWN`.
-- Money writes fail closed if ledger, idempotency, or policy is unavailable.
-- No AI output can post a journal, change a limit, or approve KYC.
+- Money writes fail closed if the ledger, idempotency, or policy layer is unavailable.
+- No new currency or corridor is activated by configuration alone.

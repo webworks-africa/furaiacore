@@ -4,9 +4,9 @@
 Accepted
 
 ## Context
-Clients need to know how much budget remains. Real enforcement is delegated
-to the API gateway and, in future, to per-tenant quotas. The application
-emits headers but does not yet enforce limits itself.
+Clients need to know how much budget remains. Real enforcement is
+delegated to the API gateway and, in future, to per-tenant quotas. The
+application emits headers but does not yet enforce limits itself.
 
 ## Decision
 - Every response includes `RateLimit-Limit`, `RateLimit-Remaining`, and
@@ -17,6 +17,6 @@ emits headers but does not yet enforce limits itself.
 
 ## Consequences
 - Clients can throttle themselves.
-- We must not rely on these headers for security or capacity control.
+- The headers must not be relied on for security or capacity control.
 - When real limits land, the same headers become authoritative and the
   middleware is replaced with a proper limiter.
