@@ -57,6 +57,9 @@ Everything below the "Implemented" heading has tests. Everything below the "Not 
 - Staff credentials stored separately from sandbox tokens.
 - Staff roles, grants scoped by tenant and legal entity, and separation-of-duties enforcement.
 - Maker-checker with frozen payloads, hash verification, guarded version transitions, idempotent execution, and audit events.
+- Manual KYC state transitions via maker-checker, with a frozen
+  payload (customer state, lock version, evidence hash) and guarded
+  execution.
 
 **Privileged actions**
 - Reconciliation exception resolution via maker-checker, guarded on exception version, state, severity, category, and evidence hash.
