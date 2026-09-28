@@ -10,6 +10,9 @@ use Domain\Audit\Contracts\OutboxPublisher;
 use Domain\Errors\IdempotencyConflictException;
 use Domain\Errors\InsufficientFundsException;
 use Domain\Errors\ResourceNotFoundException;
+use Domain\Governance\Contracts\MoneyWritesGate;
+use Domain\Governance\Exceptions\MoneyWritesDisabledException;
+use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\DTO\JournalDraft;
 use Domain\Ledger\DTO\JournalDraftLine;
@@ -19,6 +22,7 @@ use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Enums\IdempotencyStatus;
 use Domain\Transactions\Enums\OperationKind;
 use Domain\Transactions\Enums\OperationState;
+use Domain\Transactions\Models\IdempotencyClaim;
 use Domain\Transactions\Models\Operation;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
@@ -31,6 +35,7 @@ final class PostInternalTransferHandler
         private readonly BalanceGateway $balances,
         private readonly AuditSink $audit,
         private readonly OutboxPublisher $outbox,
+        private readonly MoneyWritesGate $gate,
     ) {}
 
     public function handle(PostInternalTransferCommand $command): PostInternalTransferResult
@@ -38,6 +43,45 @@ final class PostInternalTransferHandler
         return DB::transaction(function () use ($command): PostInternalTransferResult {
             $scope = $command->principal->tenantId.'|'.$command->principal->subjectId.'|POST|/v1/transfers/internal';
 
+            // Step 1: resolve an existing FINAL claim before consulting
+            // the gate. An exact replay of a previously committed request
+            // returns the stored response even while money writes are
+            // disabled. A FINAL claim with a different fingerprint is a
+            // conflict regardless of the gate state.
+            $existing = IdempotencyClaim::query()
+                ->where('scope', $scope)
+                ->where('key', $command->idempotencyKey)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null
+                && $existing->status === IdempotencyStatus::FINAL
+                && $existing->http_status !== null
+            ) {
+                if ($existing->fingerprint !== $command->idempotencyFingerprint) {
+                    throw new IdempotencyConflictException(
+                        'Same idempotency key used with a different payload.'
+                    );
+                }
+
+                /** @var array<string, mixed> $body */
+                $body = $existing->response_body ?? [];
+
+                return new PostInternalTransferResult(
+                    httpStatus: (int) $existing->http_status,
+                    body: $body,
+                    replayed: true,
+                );
+            }
+
+            // Step 2: gate check. A denial throws; the transaction rolls
+            // back, so no claim is created and no key is consumed. A
+            // retry with the same key after the gate returns to true
+            // proceeds normally.
+            $this->assertMoneyWritesAllowed();
+
+            // Step 3: claim and execute as before. claim() remains
+            // responsible for resolving any concurrent claim race.
             $claim = $this->idempotency->claim(
                 scope: $scope,
                 key: $command->idempotencyKey,
@@ -45,7 +89,9 @@ final class PostInternalTransferHandler
             );
 
             if ($claim->fingerprint !== $command->idempotencyFingerprint) {
-                throw new IdempotencyConflictException('Same idempotency key used with a different payload.');
+                throw new IdempotencyConflictException(
+                    'Same idempotency key used with a different payload.'
+                );
             }
 
             if ($claim->status === IdempotencyStatus::FINAL && $claim->http_status !== null) {
@@ -175,5 +221,20 @@ final class PostInternalTransferHandler
 
             return new PostInternalTransferResult(201, $response);
         });
+    }
+
+    private function assertMoneyWritesAllowed(): void
+    {
+        $decision = $this->gate->check();
+
+        if ($decision->allowed) {
+            return;
+        }
+
+        if ($decision->code === 'MONEY_WRITES_DISABLED') {
+            throw new MoneyWritesDisabledException;
+        }
+
+        throw new MoneyWritesGateUnavailableException;
     }
 }

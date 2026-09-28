@@ -9,6 +9,9 @@ use Domain\Accounts\Enums\Side;
 use Domain\Accounts\Models\Account;
 use Domain\Adjustments\Exceptions\AdjustmentConflict;
 use Domain\Adjustments\Models\AdjustmentTemplate;
+use Domain\Governance\Contracts\MoneyWritesGate;
+use Domain\Governance\Exceptions\MoneyWritesDisabledException;
+use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\DTO\JournalDraft;
 use Domain\Ledger\DTO\JournalDraftLine;
@@ -20,6 +23,7 @@ final class ExecuteAdjustment
 {
     public function __construct(
         private readonly PostingGateway $posting,
+        private readonly MoneyWritesGate $gate,
     ) {}
 
     /**
@@ -28,6 +32,14 @@ final class ExecuteAdjustment
      */
     public function apply(array $payload, string $caseId, string $actorId): array
     {
+        // Gate check runs first. A fresh-false or unavailable gate must
+        // not leave a terminal FAILED execution or consume the
+        // execution idempotency key. MoneyWrites* exceptions propagate
+        // out of the effect and are caught by the caller (the
+        // ExecuteAdjustmentCase wrapper) which records a retryable
+        // blocked attempt instead of a terminal failure.
+        $this->assertMoneyWritesAllowed();
+
         $templateId = (string) ($payload['template_id'] ?? '');
         $legalEntityId = (string) ($payload['legal_entity_id'] ?? '');
         $currency = (string) ($payload['currency'] ?? '');
@@ -123,5 +135,20 @@ final class ExecuteAdjustment
             'posted_at' => now()->toIso8601String(),
             'executed_by' => $actorId,
         ];
+    }
+
+    private function assertMoneyWritesAllowed(): void
+    {
+        $decision = $this->gate->check();
+
+        if ($decision->allowed) {
+            return;
+        }
+
+        if ($decision->code === 'MONEY_WRITES_DISABLED') {
+            throw new MoneyWritesDisabledException;
+        }
+
+        throw new MoneyWritesGateUnavailableException;
     }
 }

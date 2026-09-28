@@ -149,11 +149,9 @@ final class DomainServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->singleton(ExecuteAdjustment::class, function (): ExecuteAdjustment {
-            return new ExecuteAdjustment(
-                posting: app(PostingGateway::class),
-            );
-        });
+        // NOTE: ExecuteAdjustment is bound exactly once, under Governance
+        // below, because it depends on MoneyWritesGate. Do not add a second
+        // binding here.
 
         $this->app->singleton(ExecuteAdjustmentCase::class, function (): ExecuteAdjustmentCase {
             return new ExecuteAdjustmentCase(
@@ -165,10 +163,17 @@ final class DomainServiceProvider extends ServiceProvider
         // Governance
         $this->app->singleton(FlagSource::class, ConfigFileFlagSource::class);
 
-        $this->app->singleton(MoneyWritesGate::class, function (): DefaultMoneyWritesGate {
+        $this->app->singleton(MoneyWritesGate::class, function (): MoneyWritesGate {
             return new DefaultMoneyWritesGate(
                 source: app(FlagSource::class),
-                maxAgeSeconds: (int) config('governance.money_writes_max_age_seconds', 90),
+                maxAgeSeconds: (int) config('governance.max_snapshot_age_seconds', 90),
+            );
+        });
+
+        $this->app->singleton(ExecuteAdjustment::class, function (): ExecuteAdjustment {
+            return new ExecuteAdjustment(
+                posting: app(PostingGateway::class),
+                gate: app(MoneyWritesGate::class),
             );
         });
     }
