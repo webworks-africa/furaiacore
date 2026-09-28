@@ -33,6 +33,8 @@ use Domain\Reconciliation\Services\PostgresDailyReconciliationService;
 use Domain\Reconciliation\Services\PostgresReconciliationEngine;
 use Domain\Reconciliation\Services\ReconciliationRunner;
 use Domain\Staff\Contracts\StaffAuthorizationService;
+use Domain\Staff\Services\MakerCheckerExecutor;
+use Domain\Staff\Services\MakerCheckerService;
 use Domain\Staff\Services\PostgresStaffAuthorizationService;
 use Domain\Staff\Services\ResolveStaffCredential;
 use Domain\Transactions\Contracts\BalanceGateway;
@@ -82,6 +84,19 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(FakeStatementSource::class);
         $this->app->alias(FakeStatementSource::class, StatementSource::class);
         $this->app->singleton(ReconciliationAlertSink::class, LogReconciliationAlertSink::class);
+
+        $this->app->singleton(MakerCheckerService::class, function (): MakerCheckerService {
+            return new MakerCheckerService(
+                authorization: app(StaffAuthorizationService::class),
+                audit: app(AuditSink::class),
+            );
+        });
+
+        $this->app->singleton(MakerCheckerExecutor::class, function (): MakerCheckerExecutor {
+            return new MakerCheckerExecutor(
+                audit: app(AuditSink::class),
+            );
+        });
 
         $this->app->singleton(StaffAuthorizationService::class, PostgresStaffAuthorizationService::class);
         $this->app->singleton(ResolveStaffCredential::class);
