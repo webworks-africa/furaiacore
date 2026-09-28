@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Governance;
 
+use Domain\Governance\Contracts\FlagSource;
 use Domain\Governance\DTO\FlagSnapshot;
 use Domain\Governance\DTO\GateDecision;
 use Domain\Governance\Services\DefaultMoneyWritesGate;
@@ -221,5 +222,37 @@ final class MoneyWritesGateTest extends TestCase
         // proving the gate did consult the tighter max age.
         $this->assertFalse($decision->allowed);
         $this->assertSame('MONEY_WRITES_DISABLED', $decision->code);
+    }
+
+    public function test_gate_fails_closed_when_source_throws_a_raw_exception(): void
+    {
+        // A FlagSource that throws a non-MoneyWritesGateUnavailableException
+        // is a contract violation. The gate must still fail closed.
+        // This is the safety net that saved the C3 adapter when its
+        // retry path propagated a raw AwsException. Do not narrow the
+        // catch to MoneyWritesGateUnavailableException without a test
+        // that replaces this one.
+        $source = new class implements FlagSource
+        {
+            public function snapshot(): FlagSnapshot
+            {
+                return FlagSnapshot::unavailable('furaia.money_writes_enabled');
+            }
+
+            public function refresh(): FlagSnapshot
+            {
+                throw new \RuntimeException('raw exception, not wrapped');
+            }
+        };
+
+        $gate = new DefaultMoneyWritesGate(
+            source: $source,
+            maxAgeSeconds: 90,
+        );
+
+        $decision = $gate->check();
+
+        $this->assertFalse($decision->allowed);
+        $this->assertSame('MONEY_WRITES_GATE_UNAVAILABLE', $decision->code);
     }
 }

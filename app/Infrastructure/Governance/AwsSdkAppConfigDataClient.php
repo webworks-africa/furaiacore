@@ -42,8 +42,20 @@ use Throwable;
  * ------------
  * If GetLatestConfiguration returns a BadRequestException indicating
  * the token is invalid or expired, this class starts a new session
- * once and retries the get. A second failure on the retry is surfaced
- * as MoneyWritesGateUnavailableException. It does not loop.
+ * once and retries the get. A failure on the retry — whether the retry
+ * fails with another BadRequestException, a different AwsException, or
+ * any other Throwable — is surfaced as
+ * MoneyWritesGateUnavailableException. The retry is attempted exactly
+ * once. There is no loop.
+ *
+ * The retry is inside a try/catch so that a second rejection cannot
+ * escape as a raw AwsException. That was a defect in the first version
+ * of this class: the retry call sat outside the outer try block, so a
+ * second BadRequestException propagated out of fetch() as an SDK
+ * exception, violating the AppConfigClient error contract and leaving
+ * the gate's fail-closed behavior dependent on DefaultMoneyWritesGate
+ * catching \Throwable rather than on this class honoring its own
+ * contract. The retry is now inside its own try/catch.
  *
  * Credentials
  * -----------
@@ -109,14 +121,26 @@ final class AwsSdkAppConfigDataClient implements AppConfigClient
             }
 
             // Token is invalid or expired. Start a new session once
-            // and retry. A second failure is not caught here.
+            // and retry. The retry is inside its own try/catch so that
+            // a second failure — of any type — is surfaced as
+            // MoneyWritesGateUnavailableException rather than escaping
+            // as a raw AwsException.
             Log::warning('governance.appconfig.token_rejected', [
                 'flag' => $key,
                 'aws_error_code' => $e->getAwsErrorCode(),
             ]);
 
-            $token = $this->startSession($application, $environment, $profile);
-            $response = $this->getLatest($token);
+            try {
+                $token = $this->startSession($application, $environment, $profile);
+                $response = $this->getLatest($token);
+            } catch (Throwable $retry) {
+                throw $this->unavailable(
+                    category: 'token_retry_failed',
+                    key: $key,
+                    errorCode: $retry instanceof AwsException ? $retry->getAwsErrorCode() : null,
+                    underlying: $retry->getMessage(),
+                );
+            }
         } catch (Throwable $e) {
             throw $this->unavailable(
                 category: 'get_latest_threw',
