@@ -36,28 +36,34 @@ this repository. Update it whenever a batch is completed.
   idempotency claims replay without consulting the gate. A denied
   new request rolls back with no claim committed and no key
   consumed. A PT-15 execution blocked by the gate is recorded as
-  BLOCKED, retryable, with no journal. KYC transitions and
-  reconciliation resolution remain available while money writes
-  are disabled. Committed.
+  `MakerCheckerExecutionState::BLOCKED`, retryable, with no journal,
+  by way of a new `BLOCKED` state added to `maker_checker_executions`
+  in migration `2026_09_28_000002_add_blocked_state_to_maker_checker_executions`.
+  KYC transitions and reconciliation resolution remain available while
+  money writes are disabled. Committed.
+- C3: AWS AppConfig flag source for the money-writes gate. Adds
+  `aws/aws-sdk-php` pinned at `3.372.0`. `AppConfigClient` contract in
+  the domain layer; `AwsSdkAppConfigDataClient` in
+  `Infrastructure\Governance` is the only class that imports the AWS
+  SDK. `AppConfigFlagSource` implements `FlagSource` with on-demand
+  refresh and fail-closed behavior. See ADR-007. Committed.
 
 ## Not started
 
-### C3 — AWS AppConfig adapter
-Scope: implement `FlagSource` against AWS AppConfig. No changes to
-the gate contract, no changes to C1 or C2 code. The AppConfig adapter
-polls every 30 seconds, caches with a receipt timestamp, and exposes
-the value plus age. A failed refresh throws
-MoneyWritesGateUnavailableException, so the gate fails closed.
+### C3.1 — AppConfig polling and shared cache
+Not started. Depends on the C3 adapter. Two options, not yet chosen:
 
-Names, already decided:
-- AppConfig application: `furaia`
-- Environments: `staging`, `production`
-- Configuration profile: `monetary-flags`
-- Flag key: `furaia.money_writes_enabled`
-- Maximum snapshot age: 90 seconds
+- A scheduled `php artisan governance:refresh-flag` command with a
+  shared bounded cache (Redis or the database), or
+- The AppConfig Agent sidecar with a local HTTP endpoint, which the
+  `AppConfigClient` implementation would read from instead of calling
+  the AppConfig Data API directly.
 
-Do not add ECS, RDS, KMS, or Cognito code in C3. C3 is a single
-adapter file plus a config binding plus tests.
+Until one of those lands, `AppConfigFlagSource` provides on-demand
+refresh with an in-object cache only. It does not provide a shared
+cache across PHP web workers or across ECS tasks, and a fresh worker
+starts with no validated value. See ADR-007, "What this ADR does not
+cover."
 
 ### C4 — AWS deployment controls and staff identity
 Scope (each sub-item is its own batch and its own ADR):
@@ -76,10 +82,38 @@ Scope (each sub-item is its own batch and its own ADR):
   config authors and config deployers, or AWS Change Manager in
   front.
 
+### Laravel framework advisory triage
+Not started. Separate from C3. Do not fold into C3.
+
+`composer audit` currently reports three advisories against
+`laravel/framework ^11.0`:
+
+- CVE-2026-48019, CRLF injection in default email rule. Affected
+  range `>=11.0.0,<12.0.0`. No backport to 11.x is recorded in the
+  advisory database.
+- PKSA-3r5d-mb8f-1qw9, CRLF injection in default email rule, high
+  severity. Affected range `<12.60.0|>=13.0.0,<=13.9.0`.
+- PKSA-m5cs-t1y6-qpcs, temporary signed URL path confusion, medium
+  severity. Affected range `<12.61.1|>=13.0.0,<13.12.0`.
+
+Items:
+- Confirm whether the 11.x line has backported patches for
+  CVE-2026-48019, PKSA-3r5d-mb8f-1qw9, and GHSA-crmm-hgp2-wgrp. If
+  not backported, evaluate an upgrade path to Laravel 12 as its own
+  batch with its own ADR. The advisory ranges above indicate the
+  patched lines are 12.x and 13.x, so the evaluation is not a
+  formality.
+- Add `composer audit` as a CI gate so the advisory posture is
+  visible on every push, not only when someone runs it manually.
+- Decide the repo's acceptance policy for framework-level advisories
+  that do not affect reachable code paths. ADR-008 candidate.
+
 ### Operational R1 hardening
 - Rate-limit enforcement behind the advisory headers.
 - DR and backup exercises against RPO 5 min / RTO 2 h.
 - Operations console, read-only first.
+- Alarm and monitoring on repeated `MONEY_WRITES_GATE_UNAVAILABLE`
+  outcomes from the money-writes gate.
 
 ## External gates
 
