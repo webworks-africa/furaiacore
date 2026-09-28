@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use Aws\AppConfigData\AppConfigDataClient as AwsAppConfigDataClient;
 use Domain\Adjustments\Services\ExecuteAdjustment;
 use Domain\Adjustments\Services\ExecuteAdjustmentCase;
 use Domain\Adjustments\Services\ProposeAdjustment;
@@ -17,9 +18,11 @@ use Domain\Audit\Services\PostgresAuditSink;
 use Domain\Audit\Services\PostgresInboxStore;
 use Domain\Audit\Services\PostgresOutboxPublisher;
 use Domain\Audit\Services\PostgresOutboxWorker;
+use Domain\Governance\Contracts\AppConfigClient;
 use Domain\Governance\Contracts\FlagSource;
 use Domain\Governance\Contracts\MoneyWritesGate;
 use Domain\Governance\Services\DefaultMoneyWritesGate;
+use Domain\Governance\Sources\AppConfigFlagSource;
 use Domain\Governance\Sources\ConfigFileFlagSource;
 use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\Services\PostgresPostingGateway;
@@ -52,6 +55,8 @@ use Domain\Transactions\Contracts\IdempotencyStore;
 use Domain\Transactions\Services\PostgresBalanceGateway;
 use Domain\Transactions\Services\PostgresIdempotencyStore;
 use Illuminate\Support\ServiceProvider;
+use Infrastructure\Governance\AwsSdkAppConfigDataClient;
+use RuntimeException;
 
 final class DomainServiceProvider extends ServiceProvider
 {
@@ -152,7 +157,6 @@ final class DomainServiceProvider extends ServiceProvider
         // NOTE: ExecuteAdjustment is bound exactly once, under Governance
         // below, because it depends on MoneyWritesGate. Do not add a second
         // binding here.
-
         $this->app->singleton(ExecuteAdjustmentCase::class, function (): ExecuteAdjustmentCase {
             return new ExecuteAdjustmentCase(
                 executor: app(MakerCheckerExecutor::class),
@@ -161,12 +165,64 @@ final class DomainServiceProvider extends ServiceProvider
         });
 
         // Governance
-        $this->app->singleton(FlagSource::class, ConfigFileFlagSource::class);
+        $this->registerGovernance();
+    }
+
+    public function boot(): void
+    {
+        //
+    }
+
+    private function registerGovernance(): void
+    {
+        $environment = $this->app->environment();
+        $isProduction = $environment === 'production';
+        $isLocalOrTesting = $environment === 'local' || $environment === 'testing';
+
+        if (! $isLocalOrTesting) {
+            $appConfigEnvironment = (string) config('governance.appconfig.environment');
+
+            if ($isProduction && $appConfigEnvironment !== 'production') {
+                throw new RuntimeException(
+                    'APPCONFIG_ENVIRONMENT must be "production" when APP_ENV is production. '
+                    .'Refusing to start with AppConfig environment "'.$appConfigEnvironment.'".'
+                );
+            }
+        }
+
+        $this->app->singleton(AppConfigClient::class, function (): AppConfigClient {
+            /** @var AwsAppConfigDataClient $client */
+            $client = new AwsAppConfigDataClient([
+                'region' => (string) config('governance.appconfig.region', 'af-south-1'),
+                'version' => 'latest',
+            ]);
+
+            return new AwsSdkAppConfigDataClient(
+                client: $client,
+                defaultNextPollSeconds: (int) config('governance.appconfig.poll_seconds', 30),
+            );
+        });
+
+        $this->app->singleton(FlagSource::class, function (): FlagSource {
+            if ($this->app->environment('local', 'testing')) {
+                return new ConfigFileFlagSource(
+                    key: (string) config('governance.appconfig.flag_key'),
+                );
+            }
+
+            return new AppConfigFlagSource(
+                client: app(AppConfigClient::class),
+                application: (string) config('governance.appconfig.application'),
+                environment: (string) config('governance.appconfig.environment'),
+                profile: (string) config('governance.appconfig.profile'),
+                key: (string) config('governance.appconfig.flag_key'),
+            );
+        });
 
         $this->app->singleton(MoneyWritesGate::class, function (): MoneyWritesGate {
             return new DefaultMoneyWritesGate(
                 source: app(FlagSource::class),
-                maxAgeSeconds: (int) config('governance.max_snapshot_age_seconds', 90),
+                maxAgeSeconds: (int) config('governance.appconfig.max_snapshot_age_seconds'),
             );
         });
 
@@ -176,10 +232,5 @@ final class DomainServiceProvider extends ServiceProvider
                 gate: app(MoneyWritesGate::class),
             );
         });
-    }
-
-    public function boot(): void
-    {
-        //
     }
 }
