@@ -15,7 +15,7 @@ abstract class TestCase extends BaseTestCase
 
     protected string $testPrincipalId = '00000000-0000-7000-8000-000000000001';
 
-        protected function authenticateAsCustomer(): string
+    protected function authenticateAsCustomer(): string
     {
         $le = LegalEntity::query()->firstOrFail();
 

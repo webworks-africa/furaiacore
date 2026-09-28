@@ -94,7 +94,7 @@ final class CustomerOnboardingTest extends TestCase
         $response->assertJsonPath('error.code', 'KYC_REQUIRED');
     }
 
-     public function test_customer_creation_is_idempotent_on_key(): void
+    public function test_customer_creation_is_idempotent_on_key(): void
     {
         $first = $this->postJson('/api/v1/customers', [
             'identity_ref' => 'id-fixed',
