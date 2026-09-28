@@ -65,6 +65,18 @@ cache across PHP web workers or across ECS tasks, and a fresh worker
 starts with no validated value. See ADR-007, "What this ADR does not
 cover."
 
+### Cleanup: remove the vestigial User model
+
+`App\Models\User`, the `users` table, the `UserFactory`, and the
+`config/auth.php` binding that points at them are inherited from the
+Laravel skeleton and are not used. The repo's authentication
+boundaries are `SandboxAuthMiddleware` and `StaffAuthMiddleware`,
+neither of which uses Laravel's auth guard.
+
+Not urgent. The advisory triage in ADR-008 does not depend on this
+cleanup. Schedule when there is a clear reason to, or when the
+Sanctum middleware registration is reworked.
+
 ### C4 — AWS deployment controls and staff identity
 Scope (each sub-item is its own batch and its own ADR):
 - ECS Fargate task definitions for API and workers with
@@ -83,30 +95,17 @@ Scope (each sub-item is its own batch and its own ADR):
   front.
 
 ### Laravel framework advisory triage
-Not started. Separate from C3. Do not fold into C3.
+Completed. See ADR-008.
 
-`composer audit` currently reports three advisories against
-`laravel/framework ^11.0`:
+Three advisories against `laravel/framework` v11.56.1 are triaged as
+not reachable from current application code, with a recorded
+uncertainty on the email advisory. `composer audit` runs non-blocking
+in CI. The Laravel 12 upgrade is scheduled before operational
+deployment; an end-of-life framework is a standing risk independent
+of whether any one advisory is currently reachable.
 
-- CVE-2026-48019, CRLF injection in default email rule. Affected
-  range `>=11.0.0,<12.0.0`. No backport to 11.x is recorded in the
-  advisory database.
-- PKSA-3r5d-mb8f-1qw9, CRLF injection in default email rule, high
-  severity. Affected range `<12.60.0|>=13.0.0,<=13.9.0`.
-- PKSA-m5cs-t1y6-qpcs, temporary signed URL path confusion, medium
-  severity. Affected range `<12.61.1|>=13.0.0,<13.12.0`.
-
-Items:
-- Confirm whether the 11.x line has backported patches for
-  CVE-2026-48019, PKSA-3r5d-mb8f-1qw9, and GHSA-crmm-hgp2-wgrp. If
-  not backported, evaluate an upgrade path to Laravel 12 as its own
-  batch with its own ADR. The advisory ranges above indicate the
-  patched lines are 12.x and 13.x, so the evaluation is not a
-  formality.
-- Add `composer audit` as a CI gate so the advisory posture is
-  visible on every push, not only when someone runs it manually.
-- Decide the repo's acceptance policy for framework-level advisories
-  that do not affect reachable code paths. ADR-008 candidate.
+Full reachability investigation, owner, and review date are in
+ADR-008.
 
 ### Testing discipline for guards and fail-closed branches
 Not started. Applies to all future batches.
