@@ -205,4 +205,35 @@ not before it. The lesson recorded in the ROADMAP under "Testing discipline
 for guards and fail-closed branches" is that every branch that fails closed
 must be exercised in both directions; this path was not, and the omission
 is why the defect was not caught in the C3 batch itself.  
+
+## Amendment: AwsAppConfigDataApi seam and the AwsException import
+
+The first version of `AwsSdkAppConfigDataClient` depended directly on
+the AWS SDK client class, `Aws\AppConfigData\AppConfigDataClient`. That
+made the class untestable without mocking a concrete SDK class. The
+repository's convention for every other test double is a hand-written
+fake implementing an interface; the Mockery-of-a-concrete-class pattern
+that this required was unique to this file and did not satisfy PHPStan
+at level 8 without workarounds that obscured the failure paths.
+
+The adapter now depends on `Infrastructure\Governance\Contracts\AwsAppConfigDataApi`,
+a two-method interface that mirrors the subset of the AppConfig Data
+API this repository uses. `SdkAppConfigDataApi` implements the
+interface by delegating to the SDK and is the only class in the
+repository that constructs or references the SDK client. The service
+provider wraps the SDK client in `SdkAppConfigDataApi` at the one
+binding site.
+
+The adapter still imports `Aws\Exception\AwsException`. That is
+deliberate. The adapter must distinguish a rejected configuration token
+from other AWS failures, and the only way to do that is to catch the
+SDK's exception type and inspect its error code. `AwsException` is a
+value type that carries an error code; it is not a client. It is the
+one SDK import the adapter retains, and the class docblock says so.
+
+The alternative — moving error classification behind the interface via
+a repository-defined exception hierarchy — was considered and rejected
+for this batch. It would add a translation layer whose only purpose is
+to remove one import, and it would make the failure path harder to
+reason about rather than easier.
   "
