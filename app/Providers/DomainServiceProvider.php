@@ -175,21 +175,6 @@ final class DomainServiceProvider extends ServiceProvider
 
     private function registerGovernance(): void
     {
-        $environment = $this->app->environment();
-        $isProduction = $environment === 'production';
-        $isLocalOrTesting = $environment === 'local' || $environment === 'testing';
-
-        if (! $isLocalOrTesting) {
-            $appConfigEnvironment = (string) config('governance.appconfig.environment');
-
-            if ($isProduction && $appConfigEnvironment !== 'production') {
-                throw new RuntimeException(
-                    'APPCONFIG_ENVIRONMENT must be "production" when APP_ENV is production. '
-                    .'Refusing to start with AppConfig environment "'.$appConfigEnvironment.'".'
-                );
-            }
-        }
-
         $this->app->singleton(AppConfigClient::class, function (): AppConfigClient {
             /** @var AwsAppConfigDataClient $client */
             $client = new AwsAppConfigDataClient([
@@ -210,10 +195,25 @@ final class DomainServiceProvider extends ServiceProvider
                 );
             }
 
+            $appConfigEnvironment = (string) config('governance.appconfig.environment');
+
+            // Fail closed on the money-writes path. This guard fires
+            // at the first resolve of FlagSource, which is the first
+            // money-writes decision, not at boot. Every artisan
+            // command that does not resolve FlagSource boots fine
+            // even with a misconfigured APPCONFIG_ENVIRONMENT.
+            if ($this->app->environment('production') && $appConfigEnvironment !== 'production') {
+                throw new RuntimeException(
+                    'APPCONFIG_ENVIRONMENT must be "production" when APP_ENV is production. '
+                    .'Refusing to construct the AppConfig flag source with environment "'
+                    .$appConfigEnvironment.'".'
+                );
+            }
+
             return new AppConfigFlagSource(
                 client: app(AppConfigClient::class),
                 application: (string) config('governance.appconfig.application'),
-                environment: (string) config('governance.appconfig.environment'),
+                environment: $appConfigEnvironment,
                 profile: (string) config('governance.appconfig.profile'),
                 key: (string) config('governance.appconfig.flag_key'),
             );
