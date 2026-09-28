@@ -56,6 +56,7 @@ use Domain\Transactions\Services\PostgresBalanceGateway;
 use Domain\Transactions\Services\PostgresIdempotencyStore;
 use Illuminate\Support\ServiceProvider;
 use Infrastructure\Governance\AwsSdkAppConfigDataClient;
+use Infrastructure\Governance\SdkAppConfigDataApi;
 use RuntimeException;
 
 final class DomainServiceProvider extends ServiceProvider
@@ -176,14 +177,14 @@ final class DomainServiceProvider extends ServiceProvider
     private function registerGovernance(): void
     {
         $this->app->singleton(AppConfigClient::class, function (): AppConfigClient {
-            /** @var AwsAppConfigDataClient $client */
-            $client = new AwsAppConfigDataClient([
+            /** @var AwsAppConfigDataClient $sdk */
+            $sdk = new AwsAppConfigDataClient([
                 'region' => (string) config('governance.appconfig.region', 'af-south-1'),
                 'version' => 'latest',
             ]);
 
             return new AwsSdkAppConfigDataClient(
-                client: $client,
+                client: new SdkAppConfigDataApi($sdk),
                 defaultNextPollSeconds: (int) config('governance.appconfig.poll_seconds', 30),
             );
         });

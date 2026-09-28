@@ -4,24 +4,33 @@ declare(strict_types=1);
 
 namespace Infrastructure\Governance;
 
-use Aws\AppConfigData\AppConfigDataClient as AwsAppConfigDataClient;
 use Aws\Exception\AwsException;
 use Aws\Result;
 use Domain\Governance\Contracts\AppConfigClient;
 use Domain\Governance\DTO\AppConfigValue;
 use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
 use Illuminate\Support\Facades\Log;
+use Infrastructure\Governance\Contracts\AwsAppConfigDataApi;
 use JsonException;
 use Throwable;
 
 /**
- * AppConfigClient implementation backed by the AWS SDK for PHP,
- * against the AppConfig Data API.
+ * AppConfigClient implementation backed by the AWS AppConfig Data
+ * API, through the AwsAppConfigDataApi seam.
  *
- * This is the only class in the repository that imports anything from
- * the Aws\ namespace. It exists so that Domain\Governance never has a
- * compile-time dependency on the SDK, and so that AppConfigFlagSource
- * can be tested with a fake AppConfigClient and make no AWS calls.
+ * SDK dependency
+ * --------------
+ * The AWS SDK client is referenced only by SdkAppConfigDataApi, which
+ * implements AwsAppConfigDataApi and delegates to
+ * Aws\AppConfigData\AppConfigDataClient. This class depends on the
+ * interface and never constructs or references an SDK client.
+ *
+ * This class does import Aws\Exception\AwsException, because it must
+ * distinguish a rejected configuration token from other AWS failures,
+ * and the only way to do that is to catch the SDK's exception type and
+ * inspect its error code. AwsException is a value type that carries an
+ * error code; it is not a client. It is the one SDK import this class
+ * retains.
  *
  * Protocol, as implemented here
  * -----------------------------
@@ -48,14 +57,8 @@ use Throwable;
  * MoneyWritesGateUnavailableException. The retry is attempted exactly
  * once. There is no loop.
  *
- * The retry is inside a try/catch so that a second rejection cannot
- * escape as a raw AwsException. That was a defect in the first version
- * of this class: the retry call sat outside the outer try block, so a
- * second BadRequestException propagated out of fetch() as an SDK
- * exception, violating the AppConfigClient error contract and leaving
- * the gate's fail-closed behavior dependent on DefaultMoneyWritesGate
- * catching \Throwable rather than on this class honoring its own
- * contract. The retry is now inside its own try/catch.
+ * The retry is inside its own try/catch so that a second rejection
+ * cannot escape as a raw AwsException.
  *
  * Credentials
  * -----------
@@ -89,7 +92,7 @@ final class AwsSdkAppConfigDataClient implements AppConfigClient
     private int $nextPollSeconds;
 
     public function __construct(
-        private readonly AwsAppConfigDataClient $client,
+        private readonly AwsAppConfigDataApi $client,
         private readonly int $defaultNextPollSeconds = 30,
     ) {
         $this->nextPollSeconds = $defaultNextPollSeconds;
@@ -120,11 +123,6 @@ final class AwsSdkAppConfigDataClient implements AppConfigClient
                 );
             }
 
-            // Token is invalid or expired. Start a new session once
-            // and retry. The retry is inside its own try/catch so that
-            // a second failure — of any type — is surfaced as
-            // MoneyWritesGateUnavailableException rather than escaping
-            // as a raw AwsException.
             Log::warning('governance.appconfig.token_rejected', [
                 'flag' => $key,
                 'aws_error_code' => $e->getAwsErrorCode(),
@@ -155,10 +153,6 @@ final class AwsSdkAppConfigDataClient implements AppConfigClient
         $payload = $this->configurationPayload($response, $key);
 
         if ($payload === '') {
-            // Authenticated success with no new payload. This is not a
-            // failure. Surface as unchanged; the value carried in the
-            // DTO is a placeholder that the caller replaces with its
-            // own last-validated value.
             return AppConfigValue::unchanged(false, new \DateTimeImmutable('now'));
         }
 
