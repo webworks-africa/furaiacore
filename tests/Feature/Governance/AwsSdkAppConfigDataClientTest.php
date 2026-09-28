@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Governance;
 
-use Aws\AppConfigData\AppConfigDataClient as AwsAppConfigDataClient;
 use Aws\Command;
 use Aws\Exception\AwsException;
 use Aws\Result;
@@ -12,18 +11,18 @@ use Domain\Governance\DTO\AppConfigValue;
 use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
 use Illuminate\Support\Facades\Log;
 use Infrastructure\Governance\AwsSdkAppConfigDataClient;
-use Mockery;
+use Infrastructure\Governance\Contracts\AwsAppConfigDataApi;
 use Tests\TestCase;
+use Throwable;
 
 /**
- * Tests for the AWS SDK-backed AppConfigClient.
+ * Tests for the AWS AppConfig Data-backed AppConfigClient.
  *
- * These tests mock Aws\AppConfigData\AppConfigDataClient with Mockery
- * and make no AWS calls. They exercise the adapter as written,
- * covering the AppConfig Data protocol paths (session start, token
- * rotation, get-latest), the fail-closed paths (every error shape
- * surfaces as MoneyWritesGateUnavailableException), and the
- * empty-payload path (which is a success, not a failure).
+ * The adapter is tested against a hand-written FakeAppConfigDataApi
+ * that implements AwsAppConfigDataApi. No AWS SDK client is mocked
+ * and no AWS calls are made. This mirrors the repository's convention
+ * for every other test double: a fake that implements an interface,
+ * not a mocking library.
  *
  * No database access. RefreshDatabase is deliberately not used.
  * Log output is silenced with Log::spy() so the tests do not depend
@@ -47,45 +46,6 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
         Log::spy();
     }
 
-    /**
-     * Return a Mockery mock of the SDK client, typed as the concrete
-     * SDK class so PHPStan level 8 accepts it as a constructor
-     * argument. Mockery::mock() on a concrete class returns a proxy
-     * that extends the class, so the runtime type is correct; the
-     *
-     * @var annotation tells the static analyser what the runtime
-     *                 already knows.
-     */
-    private function mockSdk(): AwsAppConfigDataClient
-    {
-        /** @var AwsAppConfigDataClient $mock */
-        $mock = Mockery::mock(AwsAppConfigDataClient::class);
-
-        return $mock;
-    }
-
-    /**
-     * @param  array<string, mixed>  $startResponse
-     * @param  array<string, mixed>  $getResponse
-     */
-    private function makeClient(
-        array $startResponse,
-        array $getResponse,
-    ): AwsSdkAppConfigDataClient {
-        $sdk = $this->mockSdk();
-
-        $sdk->shouldReceive('startConfigurationSession')
-            ->andReturn(new Result($startResponse));
-
-        $sdk->shouldReceive('getLatestConfiguration')
-            ->andReturn(new Result($getResponse));
-
-        return new AwsSdkAppConfigDataClient(
-            client: $sdk,
-            defaultNextPollSeconds: 30,
-        );
-    }
-
     private function fetch(
         AwsSdkAppConfigDataClient $client,
         ?string $sessionToken = null,
@@ -105,14 +65,15 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_cold_start_establishes_a_session_and_returns_changed_value(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => json_encode([$this->key => true], JSON_THROW_ON_ERROR),
-                'NextPollConfigurationToken' => 'tok-2',
-                'NextPollIntervalInSeconds' => 30,
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => json_encode([$this->key => true], JSON_THROW_ON_ERROR),
+            'NextPollConfigurationToken' => 'tok-2',
+            'NextPollIntervalInSeconds' => 30,
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $value = $this->fetch($client);
 
@@ -124,8 +85,8 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_session_token_is_null_before_first_fetch(): void
     {
-        $sdk = $this->mockSdk();
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        $api = new FakeAppConfigDataApi;
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->assertNull($client->sessionToken());
         $this->assertSame(30, $client->nextPollSeconds());
@@ -133,11 +94,10 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_cold_start_with_missing_initial_token_fails_closed(): void
     {
-        $sdk = $this->mockSdk();
-        $sdk->shouldReceive('startConfigurationSession')
-            ->andReturn(new Result([]));
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse([]);
 
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -146,11 +106,10 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_cold_start_with_non_string_token_fails_closed(): void
     {
-        $sdk = $this->mockSdk();
-        $sdk->shouldReceive('startConfigurationSession')
-            ->andReturn(new Result(['InitialConfigurationToken' => 12345]));
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 12345]);
 
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -159,11 +118,10 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_cold_start_throwing_fails_closed(): void
     {
-        $sdk = $this->mockSdk();
-        $sdk->shouldReceive('startConfigurationSession')
-            ->andThrow(new \RuntimeException('transport error'));
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartThrow(new \RuntimeException('transport error'));
 
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -176,35 +134,34 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_warm_fetch_passes_the_supplied_session_token(): void
     {
-        $sdk = $this->mockSdk();
-        $sdk->shouldNotReceive('startConfigurationSession');
-        $sdk->shouldReceive('getLatestConfiguration')
-            ->once()
-            ->with(['ConfigurationToken' => 'tok-existing'])
-            ->andReturn(new Result([
-                'Configuration' => json_encode([$this->key => false], JSON_THROW_ON_ERROR),
-                'NextPollConfigurationToken' => 'tok-next',
-            ]));
+        $api = new FakeAppConfigDataApi;
+        $api->queueGetResponse([
+            'Configuration' => json_encode([$this->key => false], JSON_THROW_ON_ERROR),
+            'NextPollConfigurationToken' => 'tok-next',
+        ]);
 
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $value = $this->fetch($client, sessionToken: 'tok-existing');
 
         $this->assertTrue($value->changed);
         $this->assertFalse($value->value);
         $this->assertSame('tok-next', $client->sessionToken());
+        $this->assertSame([], $api->startCalls, 'Cold start must not be triggered when a token is supplied.');
+        $this->assertSame(['tok-existing'], $api->getTokens);
     }
 
     public function test_response_rotates_the_token_and_updates_poll_interval(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => json_encode([$this->key => true], JSON_THROW_ON_ERROR),
-                'NextPollConfigurationToken' => 'tok-rotated',
-                'NextPollIntervalInSeconds' => 60,
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => json_encode([$this->key => true], JSON_THROW_ON_ERROR),
+            'NextPollConfigurationToken' => 'tok-rotated',
+            'NextPollIntervalInSeconds' => 60,
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->fetch($client);
 
@@ -218,13 +175,14 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_empty_payload_returns_unchanged_and_does_not_throw(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => '',
-                'NextPollConfigurationToken' => 'tok-2',
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => '',
+            'NextPollConfigurationToken' => 'tok-2',
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $value = $this->fetch($client);
 
@@ -234,12 +192,13 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_null_configuration_returns_unchanged(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'NextPollConfigurationToken' => 'tok-2',
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'NextPollConfigurationToken' => 'tok-2',
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $value = $this->fetch($client);
 
@@ -252,13 +211,14 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_payload_missing_flag_key_fails_closed(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => json_encode(['other.key' => true], JSON_THROW_ON_ERROR),
-                'NextPollConfigurationToken' => 'tok-2',
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => json_encode(['other.key' => true], JSON_THROW_ON_ERROR),
+            'NextPollConfigurationToken' => 'tok-2',
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -267,13 +227,14 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_payload_flag_not_boolean_fails_closed(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => json_encode([$this->key => 'yes'], JSON_THROW_ON_ERROR),
-                'NextPollConfigurationToken' => 'tok-2',
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => json_encode([$this->key => 'yes'], JSON_THROW_ON_ERROR),
+            'NextPollConfigurationToken' => 'tok-2',
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -282,13 +243,14 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_payload_invalid_json_fails_closed(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => '{not json',
-                'NextPollConfigurationToken' => 'tok-2',
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => '{not json',
+            'NextPollConfigurationToken' => 'tok-2',
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -297,13 +259,14 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_payload_json_not_object_fails_closed(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => json_encode([true, false], JSON_THROW_ON_ERROR),
-                'NextPollConfigurationToken' => 'tok-2',
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => json_encode([true, false], JSON_THROW_ON_ERROR),
+            'NextPollConfigurationToken' => 'tok-2',
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -324,13 +287,14 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
         rewind($stream);
 
         try {
-            $client = $this->makeClient(
-                startResponse: ['InitialConfigurationToken' => 'tok-1'],
-                getResponse: [
-                    'Configuration' => $stream,
-                    'NextPollConfigurationToken' => 'tok-2',
-                ],
-            );
+            $api = new FakeAppConfigDataApi;
+            $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+            $api->queueGetResponse([
+                'Configuration' => $stream,
+                'NextPollConfigurationToken' => 'tok-2',
+            ]);
+
+            $client = new AwsSdkAppConfigDataClient($api, 30);
 
             $value = $this->fetch($client);
 
@@ -343,13 +307,14 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_unexpected_configuration_type_fails_closed(): void
     {
-        $client = $this->makeClient(
-            startResponse: ['InitialConfigurationToken' => 'tok-1'],
-            getResponse: [
-                'Configuration' => 12345,
-                'NextPollConfigurationToken' => 'tok-2',
-            ],
-        );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetResponse([
+            'Configuration' => 12345,
+            'NextPollConfigurationToken' => 'tok-2',
+        ]);
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -362,14 +327,9 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_token_rejection_triggers_exactly_one_session_restart_and_retry(): void
     {
-        $sdk = $this->mockSdk();
-
-        $sdk->shouldReceive('startConfigurationSession')
-            ->twice()
-            ->andReturn(
-                new Result(['InitialConfigurationToken' => 'tok-old']),
-                new Result(['InitialConfigurationToken' => 'tok-new']),
-            );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-old']);
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-new']);
 
         $badRequest = new AwsException(
             'token expired',
@@ -377,43 +337,27 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
             ['code' => 'BadRequestException'],
         );
 
-        $sdk->shouldReceive('getLatestConfiguration')
-            ->twice()
-            ->andReturnUsing(
-                function () use ($badRequest): Result {
-                    static $calls = 0;
-                    $calls++;
+        $api->queueGetThrow($badRequest);
+        $api->queueGetResponse([
+            'Configuration' => json_encode([$this->key => true], JSON_THROW_ON_ERROR),
+            'NextPollConfigurationToken' => 'tok-after-retry',
+        ]);
 
-                    if ($calls === 1) {
-                        throw $badRequest;
-                    }
-
-                    return new Result([
-                        'Configuration' => json_encode([$this->key => true], JSON_THROW_ON_ERROR),
-                        'NextPollConfigurationToken' => 'tok-after-retry',
-                    ]);
-                },
-            );
-
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $value = $this->fetch($client);
 
         $this->assertTrue($value->changed);
         $this->assertTrue($value->value);
         $this->assertSame('tok-after-retry', $client->sessionToken());
+        $this->assertCount(2, $api->startCalls, 'The session must be started exactly twice: cold start and one retry.');
     }
 
     public function test_second_token_rejection_on_retry_fails_closed(): void
     {
-        $sdk = $this->mockSdk();
-
-        $sdk->shouldReceive('startConfigurationSession')
-            ->twice()
-            ->andReturn(
-                new Result(['InitialConfigurationToken' => 'tok-old']),
-                new Result(['InitialConfigurationToken' => 'tok-new']),
-            );
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-old']);
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-new']);
 
         $badRequest = new AwsException(
             'token expired',
@@ -421,11 +365,10 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
             ['code' => 'BadRequestException'],
         );
 
-        $sdk->shouldReceive('getLatestConfiguration')
-            ->twice()
-            ->andThrow($badRequest);
+        $api->queueGetThrow($badRequest);
+        $api->queueGetThrow($badRequest);
 
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
@@ -434,38 +377,134 @@ final class AwsSdkAppConfigDataClientTest extends TestCase
 
     public function test_non_token_aws_exception_fails_closed_without_retry(): void
     {
-        $sdk = $this->mockSdk();
-        $sdk->shouldReceive('startConfigurationSession')
-            ->once()
-            ->andReturn(new Result(['InitialConfigurationToken' => 'tok-1']));
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetThrow(new AwsException(
+            'access denied',
+            new Command('GetLatestConfiguration'),
+            ['code' => 'AccessDeniedException'],
+        ));
 
-        $sdk->shouldReceive('getLatestConfiguration')
-            ->once()
-            ->andThrow(new AwsException(
-                'access denied',
-                new Command('GetLatestConfiguration'),
-                ['code' => 'AccessDeniedException'],
-            ));
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+        try {
+            $this->fetch($client);
+            $this->fail('Expected MoneyWritesGateUnavailableException was not thrown.');
+        } catch (MoneyWritesGateUnavailableException) {
+            // expected
+        }
+
+        $this->assertCount(1, $api->startCalls, 'A non-token AWS error must not trigger a session restart.');
+    }
+
+    public function test_non_aws_exception_from_get_fails_closed(): void
+    {
+        $api = new FakeAppConfigDataApi;
+        $api->queueStartResponse(['InitialConfigurationToken' => 'tok-1']);
+        $api->queueGetThrow(new \RuntimeException('network down'));
+
+        $client = new AwsSdkAppConfigDataClient($api, 30);
 
         $this->expectException(MoneyWritesGateUnavailableException::class);
 
         $this->fetch($client);
     }
+}
 
-    public function test_non_aws_exception_from_get_fails_closed(): void
+/**
+ * Hand-written fake for AwsAppConfigDataApi.
+ *
+ * The fake is deterministic: the test queues the responses and
+ * exceptions it wants, in order, and asserts on the calls the adapter
+ * made. This mirrors the repository's FakeFlagSource and
+ * FakeAppConfigClient conventions. No mocking library is used.
+ */
+final class FakeAppConfigDataApi implements AwsAppConfigDataApi
+{
+    /** @var list<array<string, mixed>> */
+    public array $startCalls = [];
+
+    /** @var list<string> */
+    public array $getTokens = [];
+
+    /** @var list<array<string, mixed>> */
+    private array $startResponses = [];
+
+    /** @var list<Throwable> */
+    private array $startThrows = [];
+
+    /** @var list<array<string, mixed>> */
+    private array $getResponses = [];
+
+    /** @var list<Throwable> */
+    private array $getThrows = [];
+
+    /**
+     * @param  array<string, mixed>  $response
+     */
+    public function queueStartResponse(array $response): void
     {
-        $sdk = $this->mockSdk();
-        $sdk->shouldReceive('startConfigurationSession')
-            ->andReturn(new Result(['InitialConfigurationToken' => 'tok-1']));
-        $sdk->shouldReceive('getLatestConfiguration')
-            ->andThrow(new \RuntimeException('network down'));
+        $this->startResponses[] = $response;
+    }
 
-        $client = new AwsSdkAppConfigDataClient($sdk, 30);
+    public function queueStartThrow(Throwable $e): void
+    {
+        $this->startThrows[] = $e;
+    }
 
-        $this->expectException(MoneyWritesGateUnavailableException::class);
+    /**
+     * @param  array<string, mixed>  $response
+     */
+    public function queueGetResponse(array $response): void
+    {
+        $this->getResponses[] = $response;
+    }
 
-        $this->fetch($client);
+    public function queueGetThrow(Throwable $e): void
+    {
+        $this->getThrows[] = $e;
+    }
+
+    /**
+     * @param  array{
+     *     ApplicationIdentifier: string,
+     *     EnvironmentIdentifier: string,
+     *     ConfigurationProfileIdentifier: string,
+     *     RequiredMinimumPollIntervalInSeconds: int
+     * }  $args
+     * @return Result<string, mixed>
+     */
+    public function startConfigurationSession(array $args): Result
+    {
+        $this->startCalls[] = $args;
+
+        if ($this->startThrows !== []) {
+            throw array_shift($this->startThrows);
+        }
+
+        if ($this->startResponses === []) {
+            throw new \RuntimeException('FakeAppConfigDataApi: no queued startConfigurationSession response.');
+        }
+
+        return new Result(array_shift($this->startResponses));
+    }
+
+    /**
+     * @param  array{ConfigurationToken: string}  $args
+     * @return Result<string, mixed>
+     */
+    public function getLatestConfiguration(array $args): Result
+    {
+        $this->getTokens[] = $args['ConfigurationToken'];
+
+        if ($this->getThrows !== []) {
+            throw array_shift($this->getThrows);
+        }
+
+        if ($this->getResponses === []) {
+            throw new \RuntimeException('FakeAppConfigDataApi: no queued getLatestConfiguration response.');
+        }
+
+        return new Result(array_shift($this->getResponses));
     }
 }
