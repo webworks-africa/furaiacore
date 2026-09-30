@@ -322,3 +322,27 @@ tests after the initial C3.1 commit. Each was a real defect in the
 implementation, not in the design, and each was caught before the
 batch closed. The ADR describes the intended behavior; the commit
 history describes what it took to make the code match it.
+
+## Amendment: strict shared-snapshot record validation (batch 01)
+
+The Redis reader must require all four fields emitted by publication:
+`key`, `value`, `available`, and `refreshed_at`. The key must exactly match
+the requested flag; value must be the string `0` or `1`; available must
+be the string `1`; the timestamp must be a canonical non-negative decimal
+integer representable by PHP without overflow. Missing or malformed fields
+return an unavailable snapshot rather than receiving defaults.
+
+HGETALL must return an associative array, as supplied by the supported
+phpredis connection. Future timestamps and snapshots older than 90 seconds
+remain rejected by the gate. A reader never rewrites the validation time.
+No changes are made to publication Lua, lease ownership, or FINAL replay.
+
+Real Redis regression tests cover invalid records and valid true/false
+records. Lease release is asserted through EXISTS rather than the client's
+GET missing-key return convention. The bundled CI log used false where the
+old assertion expected null; the user's Windows run did not reproduce it.
+
+Status: implementation prepared; acceptance tests and CI pending. The user
+verified the preceding baseline locally on 2026-09-30: 244 tests, 767
+assertions, no skips; Pint and PHPStan passed. This evidence does not establish
+staging verification, operational completion, or live-money readiness.

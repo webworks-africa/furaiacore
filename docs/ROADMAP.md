@@ -149,3 +149,22 @@ Not engineering tasks. Blocked until decided:
 - Real rail provider selection and contract certification.
 - Live-money readiness evidence per Chapter 12 of the engineering
   specification.
+
+## Baseline verification and batch 01 — 2026-09-30
+
+User-reported Windows baseline: governance 106 tests / 291 assertions;
+full suite 244 tests / 767 assertions; zero skips and exit code 0. Pint
+passed 311 files; PHPStan passed within the existing exclusions. Tests used
+real Redis through phpredis 6.3.0. This supersedes the bundled failed log for
+the tested local checkout; a fresh CI result remains required.
+
+Batch 01 prepares strict Redis snapshot record validation and real Redis
+regressions, plus a client-independent lease-deletion assertion. Acceptance
+is pending focused tests, Pint, PHPStan, the full suite, and CI. No staging
+or operational completion is claimed. C3.2 and C4 remain outstanding.
+
+Inspection also identified separate repair work: runtime-role compatibility
+and execution, terminated outbox lease recovery and rail submission recovery,
+and concurrent audit-chain serialization. Address these in distinct related
+batches before operational deployment. The framework audit now reports four
+entries; ADR-008 requires fresh triage including the debug-page XSS entry.

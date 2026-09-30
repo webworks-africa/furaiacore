@@ -201,20 +201,31 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
             return FlagSnapshot::unavailable($key);
         }
 
+        // HGETALL on the supported phpredis connection returns an
+        // associative array. A list is not a valid snapshot record.
         if (array_is_list($stored)) {
-            $pairs = [];
-            for ($i = 0; $i + 1 < count($stored); $i += 2) {
-                $pairs[(string) $stored[$i]] = $stored[$i + 1];
-            }
-            $stored = $pairs;
+            return FlagSnapshot::unavailable($key);
         }
 
-        $available = ($stored['available'] ?? '0') === '1';
-        $value = ($stored['value'] ?? '0') === '1';
+        $available = $stored['available'] ?? null;
+        $value = $stored['value'] ?? null;
         $refreshedAtRaw = $stored['refreshed_at'] ?? null;
-        $storedKey = $stored['key'] ?? $key;
+        $storedKey = $stored['key'] ?? null;
 
-        if (! $available || ! is_numeric($refreshedAtRaw)) {
+        // Require the complete wire format emitted by put(). Never
+        // default missing fields or substitute a different flag key.
+        if ($available !== '1'
+            || ($value !== '0' && $value !== '1')
+            || $storedKey !== $key
+            || ! is_string($refreshedAtRaw)
+            || preg_match('/\\A(?:0|[1-9][0-9]*)\\z/', $refreshedAtRaw) !== 1
+        ) {
+            return FlagSnapshot::unavailable($key);
+        }
+
+        // Reject overflow instead of silently clamping on integer cast.
+        // Freshness and future rejection remain the gate's responsibility.
+        if ((string) (int) $refreshedAtRaw !== $refreshedAtRaw) {
             return FlagSnapshot::unavailable($key);
         }
 
@@ -227,8 +238,8 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
         $refreshedAt = $refreshedAt->setTimezone(new \DateTimeZone('UTC'));
 
         return new FlagSnapshot(
-            key: (string) $storedKey,
-            value: $value,
+            key: $key,
+            value: $value === '1',
             refreshedAt: $refreshedAt,
             available: true,
         );
