@@ -290,3 +290,35 @@ store. That test exercises the atomic guard, which is the property
 that matters. The startup guard is covered by
 `test_refresher_refuses_to_start_when_lease_ttl_is_too_short` and
 `test_refresher_starts_when_lease_ttl_satisfies_the_bound`.
+
+
+## Amendment: future-dated snapshot rejection
+
+The "Clock skew" section above states that "a snapshot whose
+`refreshedAt` is in the future relative to the reader's clock is
+treated as stale, not fresh." That was the intended behavior, but the
+first implementation did not have it. `FlagSnapshot::ageSeconds()`
+clamped a negative age to zero, so a future-dated snapshot had age
+zero, passed the `<= maxAgeSeconds` check, and was treated as fresh.
+A reader whose clock was behind the refresher's would have allowed
+money writes on a snapshot it could not actually validate.
+
+The gap was caught by
+`test_reader_fails_closed_when_snapshot_is_future_dated` on the first
+CI run against a real Redis. The test was written before the fix, and
+it failed on the first run that had a real store to exercise. That is
+the test suite doing what it exists to do: proving a property the ADR
+asserts and the code did not have.
+
+The fix is an explicit check in `FlagSnapshot::isWithinMaxAge()`:
+a snapshot whose `refreshedAt` is greater than the caller's `$now` is
+not authorization, regardless of its value. The reader fails closed.
+The `ageSeconds()` clamp is retained, because age is still meaningful
+as a non-negative quantity for logging and for the primary freshness
+bound; the future-timestamp check is separate and comes first.
+
+The batch history reflects this and four other defects found by the
+tests after the initial C3.1 commit. Each was a real defect in the
+implementation, not in the design, and each was caught before the
+batch closed. The ADR describes the intended behavior; the commit
+history describes what it took to make the code match it.
