@@ -6,6 +6,7 @@ namespace Domain\Governance\Services;
 
 use Domain\Governance\Contracts\FlagSource;
 use Domain\Governance\Contracts\MoneyWritesGate;
+use Domain\Governance\DTO\FlagSnapshot;
 use Domain\Governance\DTO\GateDecision;
 use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
 use Illuminate\Support\Facades\Log;
@@ -53,7 +54,7 @@ final class DefaultMoneyWritesGate implements MoneyWritesGate
                 'error' => $e->getMessage(),
             ]);
 
-            return GateDecision::unavailable($snapshot, $age);
+            return $this->unavailable($snapshot, $age);
         } catch (\Throwable $e) {
             Log::warning('governance.money_writes_gate.refresh_error', [
                 'flag' => $snapshot->key,
@@ -61,7 +62,7 @@ final class DefaultMoneyWritesGate implements MoneyWritesGate
                 'error' => $e->getMessage(),
             ]);
 
-            return GateDecision::unavailable($snapshot, $age);
+            return $this->unavailable($snapshot, $age);
         }
 
         $nowAfterRefresh = new \DateTimeImmutable('now');
@@ -73,11 +74,29 @@ final class DefaultMoneyWritesGate implements MoneyWritesGate
                 'age_after_refresh' => $refreshedAge,
             ]);
 
-            return GateDecision::unavailable($refreshed, $refreshedAge);
+            return $this->unavailable($refreshed, $refreshedAge);
         }
 
         return $refreshed->value
             ? GateDecision::allow($refreshed, $refreshedAge)
             : GateDecision::deny($refreshed, $refreshedAge);
+    }
+
+    private function unavailable(FlagSnapshot $snapshot, ?int $age): GateDecision
+    {
+        $decision = GateDecision::unavailable($snapshot, $age);
+
+        try {
+            Log::warning('governance.money_writes_gate.unavailable', [
+                'code' => $decision->code,
+                'flag' => $snapshot->key,
+                'snapshot_age_seconds' => $age,
+            ]);
+        } catch (\Throwable) {
+            // Logging must never turn a fail-closed decision into an exception
+            // or change the financial response. Log pipeline health is C4.
+        }
+
+        return $decision;
     }
 }

@@ -238,3 +238,17 @@ Install and bootstrap:
 - An ambiguous rail timeout is `UNKNOWN`.
 - Money writes fail closed if the ledger, idempotency, or policy layer is unavailable.
 - No new currency or corridor is activated by configuration alone.
+
+## Governance alarm preparation (C3.2)
+
+Batch 02 provides canonical unavailable-decision logging, prepared CloudWatch
+metric filters/alarms targeting a configurable existing SNS topic, and a real
+AWS SDK SNS transport for explicitly authorized staging delivery verification.
+Local and CI tests use only fakes. Nothing is deployed or sent by installation.
+
+The default governance:sns-probe command makes no AWS calls. Sending requires
+staging, the explicit probe enable switch and --send; the command checks the
+expected email subscription is confirmed before publishing. The transport
+uses ECS workload credentials and reports SNS acceptance, not guaranteed
+inbox delivery. See ADR-010 and docs/runbooks/governance-alerts.md for complete
+configuration, permissions, limitations and the pending staging evidence.

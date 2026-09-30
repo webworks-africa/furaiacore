@@ -81,12 +81,15 @@ Until then, the ROADMAP records C3.1 as code complete.
 ## Not started
 
 ### C3.2 — Alarm on repeated gate unavailability
-Not started. Independent of C4. Adds a CloudWatch (or equivalent)
-metric and alarm on repeated `MONEY_WRITES_GATE_UNAVAILABLE` outcomes
-and on `governance.refresher.advised_interval_exceeds_freshness`
-critical logs. Channel and threshold decisions belong to the
-deployment. Can be scoped as a small batch once the alarm target is
-chosen.
+Batch 02 implementation prepared; local acceptance and CI pending.
+Uses CloudWatch log metrics and alarms with an existing configurable
+standard SNS topic, and a real SDK transport with ECS workload credentials
+for guarded staging delivery verification. Defaults: five unavailable
+gate decisions per aligned 300-second period and one freshness-critical
+event per 300-second period. Alarm actions and probe sends default off.
+No resources created or sends performed. Operational completion requires
+confirmed email subscription and observed real SDK and alarm delivery
+in staging. See ADR-010 and docs/runbooks/governance-alerts.md.
 
 ### C4 — AWS deployment controls and staff identity
 Scope (each sub-item is its own batch and its own ADR):
@@ -158,9 +161,10 @@ passed 311 files; PHPStan passed within the existing exclusions. Tests used
 real Redis through phpredis 6.3.0. This supersedes the bundled failed log for
 the tested local checkout; a fresh CI result remains required.
 
-Batch 01 prepares strict Redis snapshot record validation and real Redis
-regressions, plus a client-independent lease-deletion assertion. Acceptance
-is pending focused tests, Pint, PHPStan, the full suite, and CI. No staging
+Batch 01 strict Redis snapshot validation is accepted at commit 3eeff51.
+User-reported local evidence: governance 122 tests / 367 assertions; full
+suite 260 tests / 843 assertions, no skips and exit 0; Pint 312 files and
+PHPStan passed. The user confirmed green CI for that commit. No staging
 or operational completion is claimed. C3.2 and C4 remain outstanding.
 
 Inspection also identified separate repair work: runtime-role compatibility
@@ -168,3 +172,12 @@ and execution, terminated outbox lease recovery and rail submission recovery,
 and concurrent audit-chain serialization. Address these in distinct related
 batches before operational deployment. The framework audit now reports four
 entries; ADR-008 requires fresh triage including the debug-page XSS entry.
+
+
+## Batch 02 — C3.2 acceptance pending
+
+CloudWatch aggregation is independent of Redis. JSON log shipping, existing
+SNS topic/subscription and IAM/KMS configuration depend on staging/C4.
+Local automated tests use only fakes or an SDK mock handler and do not
+validate AWS filter matching or actual delivery. The SNS probe is disabled
+by default; operational status remains pending even after code checks pass.

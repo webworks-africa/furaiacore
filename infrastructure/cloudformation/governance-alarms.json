@@ -1,0 +1,171 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Furaia C3.2 alarms using an existing CloudWatch log group and existing standard SNS topic. No deployment performed.",
+  "Parameters": {
+    "Environment": {
+      "Type": "String",
+      "AllowedValues": [
+        "staging",
+        "production"
+      ]
+    },
+    "LogGroupName": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "NotificationTopicArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]{1,256}"
+    },
+    "EnableActions": {
+      "Type": "String",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Default": "false"
+    },
+    "GateThreshold": {
+      "Type": "Number",
+      "MinValue": 1,
+      "Default": 5
+    },
+    "FreshnessThreshold": {
+      "Type": "Number",
+      "MinValue": 1,
+      "Default": 1
+    }
+  },
+  "Resources": {
+    "GateUnavailableFilter": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "LogGroupName"
+        },
+        "FilterPattern": "{ $.message = \"governance.money_writes_gate.unavailable\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Furaia/Governance/${Environment}"
+            },
+            "MetricName": "GateUnavailableCount",
+            "MetricValue": "1",
+            "DefaultValue": 0,
+            "Unit": "Count"
+          }
+        ]
+      }
+    },
+    "GateUnavailableAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-GateUnavailable"
+        },
+        "AlarmDescription": "Furaia governance event count. Missing logs do not prove health.",
+        "ActionsEnabled": {
+          "Fn::If": [
+            "ActionsEnabled",
+            true,
+            false
+          ]
+        },
+        "AlarmActions": [
+          {
+            "Ref": "NotificationTopicArn"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "NotificationTopicArn"
+          }
+        ],
+        "MetricName": "GateUnavailableCount",
+        "Namespace": {
+          "Fn::Sub": "Furaia/Governance/${Environment}"
+        },
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": {
+          "Ref": "GateThreshold"
+        },
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Unit": "Count"
+      }
+    },
+    "FreshnessCriticalFilter": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "LogGroupName"
+        },
+        "FilterPattern": "{ $.message = \"governance.refresher.advised_interval_exceeds_freshness\" }",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": {
+              "Fn::Sub": "Furaia/Governance/${Environment}"
+            },
+            "MetricName": "FreshnessCriticalCount",
+            "MetricValue": "1",
+            "DefaultValue": 0,
+            "Unit": "Count"
+          }
+        ]
+      }
+    },
+    "FreshnessCriticalAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": {
+          "Fn::Sub": "${AWS::StackName}-FreshnessCritical"
+        },
+        "AlarmDescription": "Furaia governance event count. Missing logs do not prove health.",
+        "ActionsEnabled": {
+          "Fn::If": [
+            "ActionsEnabled",
+            true,
+            false
+          ]
+        },
+        "AlarmActions": [
+          {
+            "Ref": "NotificationTopicArn"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "NotificationTopicArn"
+          }
+        ],
+        "MetricName": "FreshnessCriticalCount",
+        "Namespace": {
+          "Fn::Sub": "Furaia/Governance/${Environment}"
+        },
+        "Statistic": "Sum",
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "DatapointsToAlarm": 1,
+        "Threshold": {
+          "Ref": "FreshnessThreshold"
+        },
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching",
+        "Unit": "Count"
+      }
+    }
+  },
+  "Conditions": {
+    "ActionsEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "EnableActions"
+        },
+        "true"
+      ]
+    }
+  }
+}
