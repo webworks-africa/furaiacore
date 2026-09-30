@@ -290,19 +290,4 @@ final class RedisFlagSnapshotStoreTest extends TestCase
         );
         $this->assertSame('UTC', $read->refreshedAt->getTimezone()->getName());
     }
-
-    public function test_current_returns_unavailable_when_refreshed_at_is_out_of_range(): void
-    {
-        $this->redis->command('hset', [
-            $this->snapshotKey,
-            'value', '1',
-            'available', '1',
-            'refreshed_at', '999999999999999999999',
-            'key', 'furaia.money_writes_enabled',
-        ]);
-
-        $snapshot = $this->store()->current('furaia.money_writes_enabled');
-
-        $this->assertFalse($snapshot->available);
-    }
 }

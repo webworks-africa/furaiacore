@@ -14,61 +14,45 @@ use Throwable;
 /**
  * Redis-backed FlagSnapshotStore.
  *
- * Lazy connection
- * ---------------
- * The connection is supplied as a Closure and resolved on first use,
- * not at construction. This makes the store constructible in any
- * environment — including one where the phpredis extension is not
- * loaded — as long as the store is never actually used. That matters
- * for the FlagSource binding test, which resolves the store in a
- * production environment to prove the binding works, without
- * intending to make a Redis call.
+ * Command shape
+ * -------------
+ * Laravel's PhpRedisConnection::command($name, $parameters) is a
+ * one-line wrapper: $this->client->{$name}(...$parameters). It does
+ * NOT translate wire-protocol argument order into the client's method
+ * signature. So the arguments passed here must match phpredis's
+ * method signatures, not the Redis command's documented argument
+ * order. In particular:
  *
- * Once resolved, the connection is cached for the lifetime of the
- * store instance. A store that is used will fail on first use if
- * Redis is unreachable; it will not fail at construction.
+ *   set($key, $value, $options)              — three args; $options
+ *                                              is ['NX', 'EX' => n]
+ *   eval($script, $args, $numKeys)           — three args; $args is
+ *                                              [keys..., arguments...]
+ *   hgetall($key)                            — one arg
+ *
+ * Passing the wire-protocol argument order (e.g. five args to set)
+ * raises ArgumentCountError, which the try/catch below would swallow
+ * as a generic failure, hiding the real cause. The arguments here are
+ * shaped to match the client.
  *
  * Atomicity of publication
  * ------------------------
- * put() must not write a snapshot unless the caller still owns the
- * lease. That check and the write are one atomic operation, executed
- * through a small Lua script. The script compares the current lease
- * value to the caller's token, and only writes the snapshot if they
- * match. A refresher whose AppConfig call was in flight while its
- * lease expired will find that the token no longer matches, put()
- * returns false, and the refresher treats that as "I am no longer the
- * active publisher."
- *
- * Freshness and the timestamp
- * ---------------------------
- * The stored snapshot carries the moment of the last successful
- * upstream validation, not the moment of publication. An unchanged
- * response from AppConfig counts as a successful validation and
- * advances the timestamp; the refresher is responsible for setting it
- * correctly before calling put().
+ * put() checks the current lease value against the caller's token and
+ * writes the snapshot only if they match, in one atomic Lua script.
+ * A refresher whose AppConfig call was in flight while its lease
+ * expired will find that the token no longer matches, put() returns
+ * false, and the refresher treats that as "I am no longer the active
+ * publisher."
  *
  * Failure behavior
  * ----------------
- * current() never throws. On any failure — the key is missing, the
- * value is malformed, the connection cannot be resolved, the
- * connection is down — it returns FlagSnapshot::unavailable($key),
- * which the gate treats as fail-closed.
- *
- * acquireLease(), renewLease(), and releaseLease() return or are
- * best-effort. releaseLease() swallows failures because the TTL will
- * eventually do the work. acquireLease() and renewLease() return
- * false on failure rather than throwing, so the refresher can decide
- * what to do without catching exceptions on the hot path.
+ * current() never throws. Any failure returns
+ * FlagSnapshot::unavailable($key). acquireLease and renewLease return
+ * false rather than throw.
  */
 final class RedisFlagSnapshotStore implements FlagSnapshotStore
 {
     private ?Connection $resolved = null;
 
-    /**
-     * Atomically publish the snapshot if, and only if, the lease is
-     * still held by $leaseToken. Returns true on write, false on
-     * lease mismatch.
-     */
     private const PUT_SCRIPT = <<<'LUA'
         local lease_value = redis.call('GET', KEYS[1])
         if lease_value == ARGV[1] then
@@ -107,9 +91,7 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
             $result = $this->connection()->command('set', [
                 $this->leaseKey,
                 $leaseToken,
-                'NX',
-                'EX',
-                $ttlSeconds,
+                ['NX', 'EX' => $ttlSeconds],
             ]);
         } catch (Throwable $e) {
             Log::warning('governance.refresher.lease_acquire_failed', [
@@ -119,7 +101,9 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
             return false;
         }
 
-        return $result !== null;
+        // SET with NX returns the status reply 'OK' on success, or
+        // null (phpredis) or false when NX prevented the write.
+        return $result !== null && $result !== false;
     }
 
     public function renewLease(string $leaseToken, int $ttlSeconds): bool
@@ -136,10 +120,8 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
         try {
             $result = $this->connection()->command('eval', [
                 $script,
+                [$this->leaseKey, $leaseToken, $ttlSeconds],
                 1,
-                $this->leaseKey,
-                $leaseToken,
-                $ttlSeconds,
             ]);
         } catch (Throwable $e) {
             Log::warning('governance.refresher.lease_renew_failed', [
@@ -166,9 +148,8 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
         try {
             $this->connection()->command('eval', [
                 $script,
+                [$this->leaseKey, $leaseToken],
                 1,
-                $this->leaseKey,
-                $leaseToken,
             ]);
         } catch (Throwable $e) {
             Log::warning('governance.refresher.lease_release_failed', [
@@ -182,14 +163,16 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
         try {
             $result = $this->connection()->command('eval', [
                 self::PUT_SCRIPT,
+                [
+                    $this->leaseKey,
+                    $this->snapshotKey,
+                    $leaseToken,
+                    $snapshot->value ? '1' : '0',
+                    $snapshot->available ? '1' : '0',
+                    (string) $snapshot->refreshedAt->getTimestamp(),
+                    $snapshot->key,
+                ],
                 2,
-                $this->leaseKey,
-                $this->snapshotKey,
-                $leaseToken,
-                $snapshot->value ? '1' : '0',
-                $snapshot->available ? '1' : '0',
-                (string) $snapshot->refreshedAt->getTimestamp(),
-                $snapshot->key,
             ]);
         } catch (Throwable $e) {
             Log::warning('governance.refresher.put_failed', [
@@ -205,7 +188,7 @@ final class RedisFlagSnapshotStore implements FlagSnapshotStore
     public function current(string $key): FlagSnapshot
     {
         try {
-            $stored = $this->connection()->command('HGETALL', [$this->snapshotKey]);
+            $stored = $this->connection()->command('hgetall', [$this->snapshotKey]);
         } catch (Throwable $e) {
             Log::warning('governance.refresher.read_failed', [
                 'error' => $e->getMessage(),
