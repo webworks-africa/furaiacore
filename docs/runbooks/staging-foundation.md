@@ -1,7 +1,7 @@
 # Private staging foundation: preparation and provisioning order
 
 Status: templates prepared; offline lint/security checks passed. Docker/PHP,
-local application tests and CI pending. Nothing has been provisioned.
+local container/application tests and C4.1 CI passed, confirmed by the user. Nothing has been provisioned.
 
 ## Files and validation
 

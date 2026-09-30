@@ -268,7 +268,15 @@ remain separate.
 
 C4.1 supplies offline-validated CloudFormation and container definitions for a
 dedicated af-south-1 staging account. No resources are deployed; application
-counts default zero. Local Docker/PHP checks and CI remain pending. See
+counts default zero. Local Docker/PHP checks and C4.1 CI passed. Staging verification remains pending. See
 [staging foundation runbook](docs/runbooks/staging-foundation.md) and ADR-012
 for inputs, provisioning order, costs, IAM-authenticated reviewer access and
 the locked-runtime-role defects that must be resolved before task activation.
+
+### CI triggers
+
+CI runs on every branch push and pull requests targeting `main`; it can also
+be started using Actions → CI → Run workflow. A local commit must be pushed
+to trigger GitHub Actions. Both application and staging-infrastructure jobs
+are required. Real Redis integration remains mandatory. Push and PR events
+may produce two runs for the same commit; both triggers are intentional.

@@ -96,8 +96,11 @@ in staging. See ADR-010 and docs/runbooks/governance-alerts.md.
 C4.1 prepared for a dedicated private staging account. New VPC/data subnets,
 RDS, Redis, ECR, private service endpoints, internal ALB, fixed SSM reviewer
 tunnel, separate workload/execution roles and provisioning tasks are defined.
-Offline cfn-lint and nine security contract tests passed; local PHP/container
-checks and CI pending. No resources created. Desired counts remain zero until
+Offline cfn-lint, nine security contract tests, local container checks,
+Pint (327 files), PHPStan and the full suite (287 tests, 912 assertions,
+no skips) passed. C4.1 CI passed, confirmed by the user on 2026-09-30.
+CI now runs on every branch push and PR targeting main, with manual dispatch;
+acceptance of this trigger change remains pending. No resources created. Desired counts remain zero until
 locked-runtime-role workflow defects and staging prerequisites are verified.
 See ADR-012 and docs/runbooks/staging-foundation.md. Account ID, exact supported
 engine minors, AZs, access assignment and release image digest are deployment

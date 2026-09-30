@@ -1,7 +1,7 @@
 # ADR-012: Dedicated private AWS staging foundation
 
 Date: 2026-09-30
-Status: Prepared; offline template verification passed; local PHP/container and CI acceptance pending
+Status: C4.1 locally and CI verified; staging operational verification pending
 
 ## Context and authorization
 
@@ -108,9 +108,12 @@ This foundation is not evidence of live-money readiness.
 cfn-lint 1.57.1 passed both stacks for af-south-1 with no errors/warnings.
 Nine offline security contract tests passed. Bash entrypoint syntax and
 Python compilation passed. The included CA bundle was downloaded over HTTPS
-from AWS's published truststore. PHP syntax, Docker image build/smoke checks,
-local application suite and CI are pending because this preparation
-workspace does not have PHP or Docker. No account/API/resource validation
+from AWS's published truststore. User-run PHP syntax, Docker image build/smoke checks, Pint (327 files),
+PHPStan and the full application suite passed (287 tests, 912 assertions,
+no skips). The user confirmed C4.1 CI green on 2026-09-30. The smoke
+runner uses --init to match ECS initProcessEnabled; current, stale and
+future worker heartbeat and live refresher PID checks passed. This
+preparation workspace itself has no PHP or Docker. No account/API/resource validation
 has been performed against a staging account.
 
 ## References
