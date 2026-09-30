@@ -81,7 +81,8 @@ Until then, the ROADMAP records C3.1 as code complete.
 ## Not started
 
 ### C3.2 — Alarm on repeated gate unavailability
-Batch 02 implementation prepared; local acceptance and CI pending.
+Code complete; local acceptance and CI passed for Batch 02.
+Operational completion remains pending staging evidence.
 Uses CloudWatch log metrics and alarms with an existing configurable
 standard SNS topic, and a real SDK transport with ECS workload credentials
 for guarded staging delivery verification. Defaults: five unavailable
@@ -112,20 +113,21 @@ Scope (each sub-item is its own batch and its own ADR):
   operational completion conditions listed above.
 
 ### Laravel 12 upgrade
-Not started. **Scheduled before operational deployment.** An
-end-of-life framework is a standing risk independent of whether any
-one advisory is currently reachable. The upgrade is not a one-line
-change: `nunomaduro/collision v8.5.0` conflicts with
-`laravel/framework >=12.0.0`, and `laravel/framework v12.0.0`
-requires `brick/math ^0.11|^0.12` while a newer version is installed.
-The upgrade touches `composer.json`, the test base class, possibly
-PHPUnit and `larastan/larastan`, and every test in the suite. It
-needs its own ADR.
+Batch 03 dependency resolution, lock review, local acceptance and audit
+passed; CI verification pending. Resolved Laravel 12.69.3, Collision
+8.9.5 and PHPUnit 11.5.56. Full suite: 287 tests, 912 assertions, no
+skips; Pint, PHPStan and platform checks passed. Scheduled before operational deployment. Targets Laravel
+`^12.69.3`, Collision `^8.9.5` and PHPUnit `^11.5.50`, with the existing
+PHP 8.2 baseline. Carbon 3 is already installed; Larastan and Ignition
+already permit Laravel 12. The old Collision 8.5 lock is incompatible
+and must be updated with the framework and PHPUnit.
 
-Three advisories against `laravel/framework ^11.0` are currently
-accepted with recorded reachability evidence in ADR-008. The upgrade
-is scheduled regardless of whether those particular paths remain
-unreachable.
+Composer generated the reviewed upgrade lock. Commit composer.json and
+composer.lock together. CI audit now blocks known vulnerable locks;
+Redis integration remains mandatory. Model-generated UUIDs follow
+Laravel 12's UUIDv7 behavior; existing IDs are not rewritten.
+See ADR-011. ADR-008 records historical Laravel 11 advisory acceptance;
+this batch does not claim that acceptance resolves the new lock's audit.
 
 ### Cleanup: remove the vestigial User model
 Not started. `App\Models\User`, the `users` table, the `UserFactory`,
