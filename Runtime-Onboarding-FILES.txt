@@ -1,0 +1,9 @@
+app/Domain/Onboarding/Services/OpenAccount.php
+database/migrations/2026_09_30_000001_create_customer_balance_initializer.php
+database/grants/furaia_app.sql
+tests/Feature/Onboarding/RuntimeOnboardingTest.php
+docs/adr/ADR-013-runtime-onboarding-boundary.md
+docs/adr/ADR-012-private-staging-foundation.md
+docs/ROADMAP.md
+README.md
+Runtime-Onboarding-FILES.txt

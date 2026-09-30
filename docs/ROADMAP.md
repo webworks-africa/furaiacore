@@ -197,3 +197,18 @@ SNS topic/subscription and IAM/KMS configuration depend on staging/C4.
 Local automated tests use only fakes or an SDK mock handler and do not
 validate AWS filter matching or actual delivery. The SNS probe is disabled
 by default; operational status remains pending even after code checks pass.
+
+
+### Runtime-role onboarding repair — prepared, verification pending
+
+C4 activation prerequisite, first related repair batch: account opening now
+initializes only a zero projection through a narrowly scoped SECURITY DEFINER
+function. Direct balance INSERT/UPDATE/DELETE remain denied. Customer row
+locking serializes per-owner opening; redundant account row locking is removed.
+Synthetic verification gains only state/risk_tier/kyc_version column UPDATE;
+authentication gains read-only sandbox token access. Governed KYC lock/evidence
+updates, holds/reservations, journal linkage and recovery defects remain pending.
+Ten new mandatory PostgreSQL runtime-role tests cover HTTP creation, verification,
+account opening/replay, KYC and ownership denial, initialization safety, privilege
+boundaries and rollback. No local/CI completion is claimed until actual results.
+See ADR-013. C4.1 CI trigger closure passed, confirmed by the user.

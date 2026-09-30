@@ -56,3 +56,13 @@ GRANT SELECT, INSERT, UPDATE ON adjustment_templates TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON adjustment_template_reason_codes TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON product_registry TO furaia_app; 
 GRANT SELECT, INSERT, UPDATE ON customer_onboarding_policies TO furaia_app;
+
+-- Synthetic onboarding: allow only the customer fields verification changes.
+-- Column UPDATE also permits SELECT FOR UPDATE on customers in PostgreSQL.
+GRANT UPDATE (state, risk_tier, kyc_version) ON customers TO furaia_app;
+
+-- Token issuance/revocation stays outside this runtime onboarding grant.
+GRANT SELECT ON sandbox_tokens TO furaia_app;
+
+-- Only zero initialization; no amount parameter or projection UPDATE capability.
+GRANT EXECUTE ON FUNCTION public.initialize_customer_account_balance(uuid, uuid, uuid) TO furaia_app;

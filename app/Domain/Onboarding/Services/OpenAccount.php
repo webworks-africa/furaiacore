@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Domain\Onboarding\Services;
 
 use Domain\Accounts\Models\Account;
-use Domain\Accounts\Models\AccountBalance;
 use Domain\Identity\Models\Customer;
 use Domain\Identity\ValueObjects\SandboxPrincipal;
 use Domain\Onboarding\Exceptions\OnboardingException;
@@ -57,7 +56,6 @@ final class OpenAccount
                 ->where('owner_kind', 'CUSTOMER')
                 ->where('owner_id', $principal->subjectId)
                 ->where('product_code', $productCode)
-                ->lockForUpdate()
                 ->first();
 
             if ($existing !== null) {
@@ -80,11 +78,12 @@ final class OpenAccount
                 'state' => 'OPEN',
             ]);
 
-            AccountBalance::create([
-                'account_id' => $account->id,
-                'posted_minor' => 0,
-                'reserved_minor' => 0,
-                'version' => 0,
+            // The locked customer serializes account opening for this owner.
+            // Runtime cannot insert or update the balance projection directly.
+            DB::select('SELECT public.initialize_customer_account_balance(?, ?, ?)', [
+                $account->id,
+                $principal->tenantId,
+                $principal->subjectId,
             ]);
 
             return $account;

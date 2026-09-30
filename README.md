@@ -280,3 +280,21 @@ be started using Actions → CI → Run workflow. A local commit must be pushed
 to trigger GitHub Actions. Both application and staging-infrastructure jobs
 are required. Real Redis integration remains mandatory. Push and PR events
 may produce two runs for the same commit; both triggers are intentional.
+
+### Runtime-role onboarding repair
+
+Prepared, local and CI verification pending. Account opening uses
+`initialize_customer_account_balance(uuid, uuid, uuid)` to create only zero
+balances without direct runtime projection writes. Synthetic verification uses
+column-scoped customer grants and token resolution uses read-only access.
+After migrating as the schema owner, apply `php artisan furaia:apply-grants`.
+Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Onboarding` first.
+The PostgreSQL test connection must be able to SET ROLE to the existing
+`furaia_app` role; the new tests fail rather than skip if this is unavailable.
+Fixture setup remains privileged, while tested requests use `furaia_app`.
+Every test first proves it can switch roles; a missing switch permission is
+a setup failure. A local administrator can grant the runtime role to the
+confirmed test schema-owner login for this harness, never the reverse.
+Do not add that test membership to runtime grants or staging bootstrap.
+See ADR-013. This does not resolve hold, governed KYC or recovery blockers;
+ECS desired counts must remain zero until the remaining acceptance evidence.

@@ -84,9 +84,10 @@ All ECS desired counts default zero. A CloudFormation rule requires explicit
 RuntimeAcceptance=verified before any count is nonzero. This is an operator
 attestation and not a substitute for test evidence.
 
-Existing grants deny writes required by PostgresBalanceGateway,
-HoldExpiryService and OpenAccount to account_balances. Customer update and
-journal update permissions also need full runtime-role workflow review.
+Existing grants deny writes required by PostgresBalanceGateway and
+HoldExpiryService to account_balances. ADR-013 prepares a zero-only initializer
+and limited synthetic onboarding grants; local/CI acceptance is pending.
+Governed KYC and journal update permissions still need runtime-role review.
 Do not fix this by granting posted-balance UPDATE or supplying migrator
 credentials to API/worker. Resolve through a separate related ledger/runtime
 batch and exercise entire workflows on furaia_app before activation.
