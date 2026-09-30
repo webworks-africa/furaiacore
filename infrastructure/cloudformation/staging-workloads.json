@@ -1,0 +1,2215 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Furaia staging workloads; default counts zero until prerequisites and runtime-role acceptance.",
+  "Parameters": {
+    "ExpectedAccountId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}"
+    },
+    "Cluster": {
+      "Type": "String"
+    },
+    "AppA": {
+      "Type": "String"
+    },
+    "AppB": {
+      "Type": "String"
+    },
+    "ApiSg": {
+      "Type": "String"
+    },
+    "WorkerSg": {
+      "Type": "String"
+    },
+    "RefresherSg": {
+      "Type": "String"
+    },
+    "MigrationSg": {
+      "Type": "String"
+    },
+    "Targets": {
+      "Type": "String"
+    },
+    "LogGroup": {
+      "Type": "String"
+    },
+    "AppDbSecret": {
+      "Type": "String"
+    },
+    "MigratorSecret": {
+      "Type": "String"
+    },
+    "RedisSecret": {
+      "Type": "String"
+    },
+    "AppKeySecret": {
+      "Type": "String"
+    },
+    "FakeRailSecret": {
+      "Type": "String"
+    },
+    "KeyArn": {
+      "Type": "String"
+    },
+    "RepositoryArn": {
+      "Type": "String"
+    },
+    "DbHost": {
+      "Type": "String"
+    },
+    "RedisHost": {
+      "Type": "String"
+    },
+    "ImageUri": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}\\.dkr\\.ecr\\.af-south-1\\.amazonaws\\.com/[^ ]+@sha256:[a-f0-9]{64}",
+      "Description": "Scanned immutable image digest in the dedicated account ECR repository"
+    },
+    "ApiCount": {
+      "Type": "Number",
+      "Default": 0,
+      "MinValue": 0,
+      "MaxValue": 4
+    },
+    "WorkerCount": {
+      "Type": "Number",
+      "Default": 0,
+      "MinValue": 0,
+      "MaxValue": 4
+    },
+    "RefresherCount": {
+      "Type": "Number",
+      "Default": 0,
+      "MinValue": 0,
+      "MaxValue": 4
+    },
+    "AppConfigApplicationId": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9]+"
+    },
+    "AppConfigEnvironmentId": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9]+"
+    },
+    "AppConfigProfileId": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9]+"
+    },
+    "RuntimeAcceptance": {
+      "Type": "String",
+      "Default": "pending",
+      "AllowedValues": [
+        "pending",
+        "verified"
+      ],
+      "Description": "Set verified only after locked-runtime-role functional acceptance"
+    },
+    "DbAdminSecretArn": {
+      "Type": "String"
+    }
+  },
+  "Rules": {
+    "DedicatedAccount": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ExpectedAccountId"
+              },
+              {
+                "Ref": "AWS::AccountId"
+              }
+            ]
+          },
+          "AssertDescription": "Deploy only into the supplied dedicated staging account."
+        }
+      ]
+    },
+    "CapeTown": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "af-south-1"
+            ]
+          },
+          "AssertDescription": "This staging design is for af-south-1."
+        }
+      ]
+    },
+    "RuntimeAcceptance": {
+      "RuleCondition": {
+        "Fn::Or": [
+          {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ApiCount"
+                  },
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "WorkerCount"
+                  },
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "RefresherCount"
+                  },
+                  0
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "RuntimeAcceptance"
+              },
+              "verified"
+            ]
+          },
+          "AssertDescription": "Workload activation requires runtime-role acceptance and staging prerequisite evidence."
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "ApiExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Execution",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Ref": "RepositoryArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroup}:log-stream:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "AppDbSecret"
+                    },
+                    {
+                      "Ref": "RedisSecret"
+                    },
+                    {
+                      "Ref": "FakeRailSecret"
+                    },
+                    {
+                      "Ref": "AppKeySecret"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "KeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      },
+                      "kms:EncryptionContext:SecretARN": [
+                        {
+                          "Ref": "AppDbSecret"
+                        },
+                        {
+                          "Ref": "RedisSecret"
+                        },
+                        {
+                          "Ref": "FakeRailSecret"
+                        },
+                        {
+                          "Ref": "AppKeySecret"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ApiTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ApiTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "RuntimePlatform": {
+          "CpuArchitecture": "X86_64",
+          "OperatingSystemFamily": "LINUX"
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "ApiExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "ApiTaskRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "furaia",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "api"
+            ],
+            "Environment": [
+              {
+                "Name": "APP_ENV",
+                "Value": "staging"
+              },
+              {
+                "Name": "APP_DEBUG",
+                "Value": "false"
+              },
+              {
+                "Name": "APP_URL",
+                "Value": "http://localhost:8080"
+              },
+              {
+                "Name": "LOG_CHANNEL",
+                "Value": "stderr"
+              },
+              {
+                "Name": "LOG_STDERR_FORMATTER",
+                "Value": "Monolog\\Formatter\\JsonFormatter"
+              },
+              {
+                "Name": "LOG_LEVEL",
+                "Value": "info"
+              },
+              {
+                "Name": "CACHE_STORE",
+                "Value": "array"
+              },
+              {
+                "Name": "SESSION_DRIVER",
+                "Value": "array"
+              },
+              {
+                "Name": "QUEUE_CONNECTION",
+                "Value": "sync"
+              },
+              {
+                "Name": "RAIL_DRIVER",
+                "Value": "fake"
+              },
+              {
+                "Name": "SANDBOX_AUTH_ENABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "STAFF_AUTH_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "GOVERNANCE_MONEY_WRITES_MAX_AGE_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_MIN_POLL_SECONDS",
+                "Value": "30"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_LEASE_TTL_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_APPCONFIG_MAX_ATTEMPTS",
+                "Value": "1"
+              },
+              {
+                "Name": "GOVERNANCE_SNS_STAGING_PROBE_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "REDIS_CLIENT",
+                "Value": "phpredis"
+              },
+              {
+                "Name": "REDIS_SCHEME",
+                "Value": "tls"
+              },
+              {
+                "Name": "REDIS_GOVERNANCE_DB",
+                "Value": "1"
+              },
+              {
+                "Name": "REDIS_DB",
+                "Value": "0"
+              },
+              {
+                "Name": "REDIS_CACHE_DB",
+                "Value": "2"
+              },
+              {
+                "Name": "DB_CONNECTION",
+                "Value": "pgsql"
+              },
+              {
+                "Name": "DB_SSLMODE",
+                "Value": "verify-full"
+              },
+              {
+                "Name": "DB_SSLROOTCERT",
+                "Value": "/etc/ssl/certs/rds-global-bundle.pem"
+              },
+              {
+                "Name": "APPCONFIG_ENVIRONMENT",
+                "Value": "staging"
+              },
+              {
+                "Name": "AWS_EC2_METADATA_DISABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              },
+              {
+                "Name": "FURAIA_WORKLOAD",
+                "Value": "api"
+              },
+              {
+                "Name": "DB_HOST",
+                "Value": {
+                  "Ref": "DbHost"
+                }
+              },
+              {
+                "Name": "DB_DATABASE",
+                "Value": "furaia"
+              },
+              {
+                "Name": "DB_USERNAME",
+                "Value": "furaia_app"
+              },
+              {
+                "Name": "REDIS_HOST",
+                "Value": {
+                  "Ref": "RedisHost"
+                }
+              },
+              {
+                "Name": "REDIS_PORT",
+                "Value": "6379"
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "APP_KEY",
+                "ValueFrom": {
+                  "Ref": "AppKeySecret"
+                }
+              },
+              {
+                "Name": "DB_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${AppDbSecret}:password::"
+                }
+              },
+              {
+                "Name": "REDIS_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${RedisSecret}:password::"
+                }
+              },
+              {
+                "Name": "RAIL_FAKE_KEY_K1",
+                "ValueFrom": {
+                  "Fn::Sub": "${FakeRailSecret}:password::"
+                }
+              }
+            ],
+            "User": "1000:1000",
+            "StopTimeout": 120,
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogGroup"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "api",
+                "mode": "blocking"
+              }
+            },
+            "ReadonlyRootFilesystem": false,
+            "PortMappings": [
+              {
+                "ContainerPort": 8080,
+                "Protocol": "tcp"
+              }
+            ],
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "php",
+                "/var/www/html/infrastructure/container/health.php",
+                "api"
+              ],
+              "Interval": 30,
+              "Timeout": 5,
+              "Retries": 3,
+              "StartPeriod": 60
+            }
+          }
+        ]
+      }
+    },
+    "ApiService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "TaskDefinition": {
+          "Ref": "ApiTask"
+        },
+        "DesiredCount": {
+          "Ref": "ApiCount"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "EnableExecuteCommand": false,
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": [
+              {
+                "Ref": "AppA"
+              },
+              {
+                "Ref": "AppB"
+              }
+            ],
+            "SecurityGroups": [
+              {
+                "Ref": "ApiSg"
+              }
+            ]
+          }
+        },
+        "LoadBalancers": [
+          {
+            "ContainerName": "furaia",
+            "ContainerPort": 8080,
+            "TargetGroupArn": {
+              "Ref": "Targets"
+            }
+          }
+        ],
+        "HealthCheckGracePeriodSeconds": 90
+      }
+    },
+    "WorkerExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Execution",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Ref": "RepositoryArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroup}:log-stream:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "AppDbSecret"
+                    },
+                    {
+                      "Ref": "RedisSecret"
+                    },
+                    {
+                      "Ref": "FakeRailSecret"
+                    },
+                    {
+                      "Ref": "AppKeySecret"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "KeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      },
+                      "kms:EncryptionContext:SecretARN": [
+                        {
+                          "Ref": "AppDbSecret"
+                        },
+                        {
+                          "Ref": "RedisSecret"
+                        },
+                        {
+                          "Ref": "FakeRailSecret"
+                        },
+                        {
+                          "Ref": "AppKeySecret"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "WorkerTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "WorkerTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "RuntimePlatform": {
+          "CpuArchitecture": "X86_64",
+          "OperatingSystemFamily": "LINUX"
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "WorkerExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "WorkerTaskRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "furaia",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "worker"
+            ],
+            "Environment": [
+              {
+                "Name": "APP_ENV",
+                "Value": "staging"
+              },
+              {
+                "Name": "APP_DEBUG",
+                "Value": "false"
+              },
+              {
+                "Name": "APP_URL",
+                "Value": "http://localhost:8080"
+              },
+              {
+                "Name": "LOG_CHANNEL",
+                "Value": "stderr"
+              },
+              {
+                "Name": "LOG_STDERR_FORMATTER",
+                "Value": "Monolog\\Formatter\\JsonFormatter"
+              },
+              {
+                "Name": "LOG_LEVEL",
+                "Value": "info"
+              },
+              {
+                "Name": "CACHE_STORE",
+                "Value": "array"
+              },
+              {
+                "Name": "SESSION_DRIVER",
+                "Value": "array"
+              },
+              {
+                "Name": "QUEUE_CONNECTION",
+                "Value": "sync"
+              },
+              {
+                "Name": "RAIL_DRIVER",
+                "Value": "fake"
+              },
+              {
+                "Name": "SANDBOX_AUTH_ENABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "STAFF_AUTH_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "GOVERNANCE_MONEY_WRITES_MAX_AGE_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_MIN_POLL_SECONDS",
+                "Value": "30"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_LEASE_TTL_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_APPCONFIG_MAX_ATTEMPTS",
+                "Value": "1"
+              },
+              {
+                "Name": "GOVERNANCE_SNS_STAGING_PROBE_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "REDIS_CLIENT",
+                "Value": "phpredis"
+              },
+              {
+                "Name": "REDIS_SCHEME",
+                "Value": "tls"
+              },
+              {
+                "Name": "REDIS_GOVERNANCE_DB",
+                "Value": "1"
+              },
+              {
+                "Name": "REDIS_DB",
+                "Value": "0"
+              },
+              {
+                "Name": "REDIS_CACHE_DB",
+                "Value": "2"
+              },
+              {
+                "Name": "DB_CONNECTION",
+                "Value": "pgsql"
+              },
+              {
+                "Name": "DB_SSLMODE",
+                "Value": "verify-full"
+              },
+              {
+                "Name": "DB_SSLROOTCERT",
+                "Value": "/etc/ssl/certs/rds-global-bundle.pem"
+              },
+              {
+                "Name": "APPCONFIG_ENVIRONMENT",
+                "Value": "staging"
+              },
+              {
+                "Name": "AWS_EC2_METADATA_DISABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              },
+              {
+                "Name": "FURAIA_WORKLOAD",
+                "Value": "worker"
+              },
+              {
+                "Name": "DB_HOST",
+                "Value": {
+                  "Ref": "DbHost"
+                }
+              },
+              {
+                "Name": "DB_DATABASE",
+                "Value": "furaia"
+              },
+              {
+                "Name": "DB_USERNAME",
+                "Value": "furaia_app"
+              },
+              {
+                "Name": "REDIS_HOST",
+                "Value": {
+                  "Ref": "RedisHost"
+                }
+              },
+              {
+                "Name": "REDIS_PORT",
+                "Value": "6379"
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "APP_KEY",
+                "ValueFrom": {
+                  "Ref": "AppKeySecret"
+                }
+              },
+              {
+                "Name": "DB_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${AppDbSecret}:password::"
+                }
+              },
+              {
+                "Name": "REDIS_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${RedisSecret}:password::"
+                }
+              },
+              {
+                "Name": "RAIL_FAKE_KEY_K1",
+                "ValueFrom": {
+                  "Fn::Sub": "${FakeRailSecret}:password::"
+                }
+              }
+            ],
+            "User": "1000:1000",
+            "StopTimeout": 120,
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogGroup"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "worker",
+                "mode": "blocking"
+              }
+            },
+            "ReadonlyRootFilesystem": false,
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "php",
+                "/var/www/html/infrastructure/container/health.php",
+                "worker"
+              ],
+              "Interval": 30,
+              "Timeout": 5,
+              "Retries": 3,
+              "StartPeriod": 240
+            }
+          }
+        ]
+      }
+    },
+    "WorkerService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "TaskDefinition": {
+          "Ref": "WorkerTask"
+        },
+        "DesiredCount": {
+          "Ref": "WorkerCount"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "EnableExecuteCommand": false,
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": [
+              {
+                "Ref": "AppA"
+              },
+              {
+                "Ref": "AppB"
+              }
+            ],
+            "SecurityGroups": [
+              {
+                "Ref": "WorkerSg"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "RefresherExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Execution",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Ref": "RepositoryArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroup}:log-stream:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "RedisSecret"
+                    },
+                    {
+                      "Ref": "AppKeySecret"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "KeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      },
+                      "kms:EncryptionContext:SecretARN": [
+                        {
+                          "Ref": "RedisSecret"
+                        },
+                        {
+                          "Ref": "AppKeySecret"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "RefresherTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ReadMonetaryFlag",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "appconfig:StartConfigurationSession",
+                    "appconfig:GetLatestConfiguration"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/environment/${AppConfigEnvironmentId}/configuration/${AppConfigProfileId}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "RefresherTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "RuntimePlatform": {
+          "CpuArchitecture": "X86_64",
+          "OperatingSystemFamily": "LINUX"
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "RefresherExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "RefresherTaskRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "furaia",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "refresher"
+            ],
+            "Environment": [
+              {
+                "Name": "APP_ENV",
+                "Value": "staging"
+              },
+              {
+                "Name": "APP_DEBUG",
+                "Value": "false"
+              },
+              {
+                "Name": "APP_URL",
+                "Value": "http://localhost:8080"
+              },
+              {
+                "Name": "LOG_CHANNEL",
+                "Value": "stderr"
+              },
+              {
+                "Name": "LOG_STDERR_FORMATTER",
+                "Value": "Monolog\\Formatter\\JsonFormatter"
+              },
+              {
+                "Name": "LOG_LEVEL",
+                "Value": "info"
+              },
+              {
+                "Name": "CACHE_STORE",
+                "Value": "array"
+              },
+              {
+                "Name": "SESSION_DRIVER",
+                "Value": "array"
+              },
+              {
+                "Name": "QUEUE_CONNECTION",
+                "Value": "sync"
+              },
+              {
+                "Name": "RAIL_DRIVER",
+                "Value": "fake"
+              },
+              {
+                "Name": "SANDBOX_AUTH_ENABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "STAFF_AUTH_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "GOVERNANCE_MONEY_WRITES_MAX_AGE_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_MIN_POLL_SECONDS",
+                "Value": "30"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_LEASE_TTL_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_APPCONFIG_MAX_ATTEMPTS",
+                "Value": "1"
+              },
+              {
+                "Name": "GOVERNANCE_SNS_STAGING_PROBE_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "REDIS_CLIENT",
+                "Value": "phpredis"
+              },
+              {
+                "Name": "REDIS_SCHEME",
+                "Value": "tls"
+              },
+              {
+                "Name": "REDIS_GOVERNANCE_DB",
+                "Value": "1"
+              },
+              {
+                "Name": "REDIS_DB",
+                "Value": "0"
+              },
+              {
+                "Name": "REDIS_CACHE_DB",
+                "Value": "2"
+              },
+              {
+                "Name": "DB_CONNECTION",
+                "Value": "pgsql"
+              },
+              {
+                "Name": "DB_SSLMODE",
+                "Value": "verify-full"
+              },
+              {
+                "Name": "DB_SSLROOTCERT",
+                "Value": "/etc/ssl/certs/rds-global-bundle.pem"
+              },
+              {
+                "Name": "APPCONFIG_ENVIRONMENT",
+                "Value": "staging"
+              },
+              {
+                "Name": "AWS_EC2_METADATA_DISABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              },
+              {
+                "Name": "FURAIA_WORKLOAD",
+                "Value": "refresher"
+              },
+              {
+                "Name": "DB_HOST",
+                "Value": {
+                  "Ref": "DbHost"
+                }
+              },
+              {
+                "Name": "DB_DATABASE",
+                "Value": "furaia"
+              },
+              {
+                "Name": "DB_USERNAME",
+                "Value": "furaia_app"
+              },
+              {
+                "Name": "REDIS_HOST",
+                "Value": {
+                  "Ref": "RedisHost"
+                }
+              },
+              {
+                "Name": "REDIS_PORT",
+                "Value": "6379"
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "APP_KEY",
+                "ValueFrom": {
+                  "Ref": "AppKeySecret"
+                }
+              },
+              {
+                "Name": "REDIS_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${RedisSecret}:password::"
+                }
+              }
+            ],
+            "User": "1000:1000",
+            "StopTimeout": 120,
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogGroup"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "refresher",
+                "mode": "blocking"
+              }
+            },
+            "ReadonlyRootFilesystem": false,
+            "HealthCheck": {
+              "Command": [
+                "CMD",
+                "php",
+                "/var/www/html/infrastructure/container/health.php",
+                "refresher"
+              ],
+              "Interval": 30,
+              "Timeout": 5,
+              "Retries": 3,
+              "StartPeriod": 60
+            }
+          }
+        ]
+      }
+    },
+    "RefresherService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": {
+          "Ref": "Cluster"
+        },
+        "TaskDefinition": {
+          "Ref": "RefresherTask"
+        },
+        "DesiredCount": {
+          "Ref": "RefresherCount"
+        },
+        "LaunchType": "FARGATE",
+        "PlatformVersion": "1.4.0",
+        "EnableExecuteCommand": false,
+        "DeploymentConfiguration": {
+          "DeploymentCircuitBreaker": {
+            "Enable": true,
+            "Rollback": true
+          },
+          "MinimumHealthyPercent": 100,
+          "MaximumPercent": 200
+        },
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "AssignPublicIp": "DISABLED",
+            "Subnets": [
+              {
+                "Ref": "AppA"
+              },
+              {
+                "Ref": "AppB"
+              }
+            ],
+            "SecurityGroups": [
+              {
+                "Ref": "RefresherSg"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "MigrationExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "Execution",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Ref": "RepositoryArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroup}:log-stream:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "MigratorSecret"
+                    },
+                    {
+                      "Ref": "AppKeySecret"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "KeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      },
+                      "kms:EncryptionContext:SecretARN": [
+                        {
+                          "Ref": "MigratorSecret"
+                        },
+                        {
+                          "Ref": "AppKeySecret"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "MigrationTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "MigrationTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "RuntimePlatform": {
+          "CpuArchitecture": "X86_64",
+          "OperatingSystemFamily": "LINUX"
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "MigrationExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "MigrationTaskRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "furaia",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "migrate"
+            ],
+            "Environment": [
+              {
+                "Name": "APP_ENV",
+                "Value": "staging"
+              },
+              {
+                "Name": "APP_DEBUG",
+                "Value": "false"
+              },
+              {
+                "Name": "APP_URL",
+                "Value": "http://localhost:8080"
+              },
+              {
+                "Name": "LOG_CHANNEL",
+                "Value": "stderr"
+              },
+              {
+                "Name": "LOG_STDERR_FORMATTER",
+                "Value": "Monolog\\Formatter\\JsonFormatter"
+              },
+              {
+                "Name": "LOG_LEVEL",
+                "Value": "info"
+              },
+              {
+                "Name": "CACHE_STORE",
+                "Value": "array"
+              },
+              {
+                "Name": "SESSION_DRIVER",
+                "Value": "array"
+              },
+              {
+                "Name": "QUEUE_CONNECTION",
+                "Value": "sync"
+              },
+              {
+                "Name": "RAIL_DRIVER",
+                "Value": "fake"
+              },
+              {
+                "Name": "SANDBOX_AUTH_ENABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "STAFF_AUTH_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "GOVERNANCE_MONEY_WRITES_MAX_AGE_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_MIN_POLL_SECONDS",
+                "Value": "30"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_LEASE_TTL_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_APPCONFIG_MAX_ATTEMPTS",
+                "Value": "1"
+              },
+              {
+                "Name": "GOVERNANCE_SNS_STAGING_PROBE_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "REDIS_CLIENT",
+                "Value": "phpredis"
+              },
+              {
+                "Name": "REDIS_SCHEME",
+                "Value": "tls"
+              },
+              {
+                "Name": "REDIS_GOVERNANCE_DB",
+                "Value": "1"
+              },
+              {
+                "Name": "REDIS_DB",
+                "Value": "0"
+              },
+              {
+                "Name": "REDIS_CACHE_DB",
+                "Value": "2"
+              },
+              {
+                "Name": "DB_CONNECTION",
+                "Value": "pgsql"
+              },
+              {
+                "Name": "DB_SSLMODE",
+                "Value": "verify-full"
+              },
+              {
+                "Name": "DB_SSLROOTCERT",
+                "Value": "/etc/ssl/certs/rds-global-bundle.pem"
+              },
+              {
+                "Name": "APPCONFIG_ENVIRONMENT",
+                "Value": "staging"
+              },
+              {
+                "Name": "AWS_EC2_METADATA_DISABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              },
+              {
+                "Name": "FURAIA_WORKLOAD",
+                "Value": "migration"
+              },
+              {
+                "Name": "DB_HOST",
+                "Value": {
+                  "Ref": "DbHost"
+                }
+              },
+              {
+                "Name": "DB_DATABASE",
+                "Value": "furaia"
+              },
+              {
+                "Name": "DB_USERNAME",
+                "Value": "furaia_migrator"
+              },
+              {
+                "Name": "REDIS_HOST",
+                "Value": {
+                  "Ref": "RedisHost"
+                }
+              },
+              {
+                "Name": "REDIS_PORT",
+                "Value": "6379"
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "APP_KEY",
+                "ValueFrom": {
+                  "Ref": "AppKeySecret"
+                }
+              },
+              {
+                "Name": "DB_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${MigratorSecret}:password::"
+                }
+              }
+            ],
+            "User": "1000:1000",
+            "StopTimeout": 120,
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogGroup"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "migration",
+                "mode": "blocking"
+              }
+            },
+            "ReadonlyRootFilesystem": false
+          }
+        ]
+      }
+    },
+    "BootstrapExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "BootstrapExecution",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "ecr:GetAuthorizationToken",
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchCheckLayerAvailability"
+                  ],
+                  "Resource": {
+                    "Ref": "RepositoryArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroup}:log-stream:*"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "secretsmanager:GetSecretValue",
+                  "Resource": [
+                    {
+                      "Ref": "DbAdminSecretArn"
+                    },
+                    {
+                      "Ref": "AppDbSecret"
+                    },
+                    {
+                      "Ref": "MigratorSecret"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "kms:Decrypt",
+                  "Resource": {
+                    "Ref": "KeyArn"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": {
+                        "Fn::Sub": "secretsmanager.${AWS::Region}.amazonaws.com"
+                      },
+                      "kms:EncryptionContext:SecretARN": [
+                        {
+                          "Ref": "DbAdminSecretArn"
+                        },
+                        {
+                          "Ref": "AppDbSecret"
+                        },
+                        {
+                          "Ref": "MigratorSecret"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "BootstrapTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ecs-tasks.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:*"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "BootstrapTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Cpu": "256",
+        "Memory": "512",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": [
+          "FARGATE"
+        ],
+        "RuntimePlatform": {
+          "CpuArchitecture": "X86_64",
+          "OperatingSystemFamily": "LINUX"
+        },
+        "ExecutionRoleArn": {
+          "Fn::GetAtt": [
+            "BootstrapExecutionRole",
+            "Arn"
+          ]
+        },
+        "TaskRoleArn": {
+          "Fn::GetAtt": [
+            "BootstrapTaskRole",
+            "Arn"
+          ]
+        },
+        "ContainerDefinitions": [
+          {
+            "Name": "furaia",
+            "Image": {
+              "Ref": "ImageUri"
+            },
+            "Essential": true,
+            "Command": [
+              "bootstrap"
+            ],
+            "Environment": [
+              {
+                "Name": "APP_ENV",
+                "Value": "staging"
+              },
+              {
+                "Name": "APP_DEBUG",
+                "Value": "false"
+              },
+              {
+                "Name": "APP_URL",
+                "Value": "http://localhost:8080"
+              },
+              {
+                "Name": "LOG_CHANNEL",
+                "Value": "stderr"
+              },
+              {
+                "Name": "LOG_STDERR_FORMATTER",
+                "Value": "Monolog\\Formatter\\JsonFormatter"
+              },
+              {
+                "Name": "LOG_LEVEL",
+                "Value": "info"
+              },
+              {
+                "Name": "CACHE_STORE",
+                "Value": "array"
+              },
+              {
+                "Name": "SESSION_DRIVER",
+                "Value": "array"
+              },
+              {
+                "Name": "QUEUE_CONNECTION",
+                "Value": "sync"
+              },
+              {
+                "Name": "RAIL_DRIVER",
+                "Value": "fake"
+              },
+              {
+                "Name": "SANDBOX_AUTH_ENABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "STAFF_AUTH_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "GOVERNANCE_MONEY_WRITES_MAX_AGE_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_MIN_POLL_SECONDS",
+                "Value": "30"
+              },
+              {
+                "Name": "GOVERNANCE_REFRESHER_LEASE_TTL_SECONDS",
+                "Value": "90"
+              },
+              {
+                "Name": "GOVERNANCE_APPCONFIG_MAX_ATTEMPTS",
+                "Value": "1"
+              },
+              {
+                "Name": "GOVERNANCE_SNS_STAGING_PROBE_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "REDIS_CLIENT",
+                "Value": "phpredis"
+              },
+              {
+                "Name": "REDIS_SCHEME",
+                "Value": "tls"
+              },
+              {
+                "Name": "REDIS_GOVERNANCE_DB",
+                "Value": "1"
+              },
+              {
+                "Name": "REDIS_DB",
+                "Value": "0"
+              },
+              {
+                "Name": "REDIS_CACHE_DB",
+                "Value": "2"
+              },
+              {
+                "Name": "DB_CONNECTION",
+                "Value": "pgsql"
+              },
+              {
+                "Name": "DB_SSLMODE",
+                "Value": "verify-full"
+              },
+              {
+                "Name": "DB_SSLROOTCERT",
+                "Value": "/etc/ssl/certs/rds-global-bundle.pem"
+              },
+              {
+                "Name": "APPCONFIG_ENVIRONMENT",
+                "Value": "staging"
+              },
+              {
+                "Name": "AWS_EC2_METADATA_DISABLED",
+                "Value": "true"
+              },
+              {
+                "Name": "AWS_REGION",
+                "Value": {
+                  "Ref": "AWS::Region"
+                }
+              },
+              {
+                "Name": "DB_HOST",
+                "Value": {
+                  "Ref": "DbHost"
+                }
+              },
+              {
+                "Name": "DB_DATABASE",
+                "Value": "furaia"
+              },
+              {
+                "Name": "REDIS_HOST",
+                "Value": {
+                  "Ref": "RedisHost"
+                }
+              },
+              {
+                "Name": "REDIS_PORT",
+                "Value": "6379"
+              },
+              {
+                "Name": "DB_USERNAME",
+                "Value": "furaia_admin"
+              },
+              {
+                "Name": "FURAIA_WORKLOAD",
+                "Value": "bootstrap"
+              }
+            ],
+            "Secrets": [
+              {
+                "Name": "DB_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${DbAdminSecretArn}:password::"
+                }
+              },
+              {
+                "Name": "BOOTSTRAP_APP_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${AppDbSecret}:password::"
+                }
+              },
+              {
+                "Name": "BOOTSTRAP_MIGRATOR_PASSWORD",
+                "ValueFrom": {
+                  "Fn::Sub": "${MigratorSecret}:password::"
+                }
+              }
+            ],
+            "User": "1000:1000",
+            "StopTimeout": 120,
+            "LinuxParameters": {
+              "InitProcessEnabled": true
+            },
+            "LogConfiguration": {
+              "LogDriver": "awslogs",
+              "Options": {
+                "awslogs-group": {
+                  "Ref": "LogGroup"
+                },
+                "awslogs-region": {
+                  "Ref": "AWS::Region"
+                },
+                "awslogs-stream-prefix": "bootstrap",
+                "mode": "blocking"
+              }
+            },
+            "ReadonlyRootFilesystem": false
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "ApiTaskArn": {
+      "Value": {
+        "Ref": "ApiTask"
+      }
+    },
+    "WorkerTaskArn": {
+      "Value": {
+        "Ref": "WorkerTask"
+      }
+    },
+    "RefresherTaskArn": {
+      "Value": {
+        "Ref": "RefresherTask"
+      }
+    },
+    "MigrationTaskArn": {
+      "Value": {
+        "Ref": "MigrationTask"
+      }
+    },
+    "MigrationSecurityGroup": {
+      "Value": {
+        "Ref": "MigrationSg"
+      }
+    },
+    "BootstrapTaskArn": {
+      "Value": {
+        "Ref": "BootstrapTask"
+      }
+    }
+  }
+}
