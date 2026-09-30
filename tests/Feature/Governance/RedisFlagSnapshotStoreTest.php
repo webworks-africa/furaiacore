@@ -114,7 +114,7 @@ final class RedisFlagSnapshotStoreTest extends TestCase
         $this->assertTrue($store->acquireLease('tok-a', 30));
         $store->releaseLease('tok-a');
 
-        $this->assertNull($this->redis->command('get', [$this->leaseKey]));
+        $this->assertFalse($this->redis->command('get', [$this->leaseKey]));
     }
 
     public function test_release_lease_does_nothing_when_not_held(): void

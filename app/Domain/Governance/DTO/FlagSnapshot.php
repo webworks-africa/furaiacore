@@ -14,6 +14,19 @@ namespace Domain\Governance\DTO;
  * available    false when no upstream fetch has ever succeeded. A
  *              snapshot with available = false must not be treated as
  *              authorization even if value is true.
+ *
+ * Freshness and clock skew
+ * ------------------------
+ * isWithinMaxAge() returns false for an unavailable snapshot, for a
+ * snapshot older than the maximum age, and for a snapshot whose
+ * refreshedAt is in the future relative to the caller's clock.
+ *
+ * The future-timestamp check is the reader-side defense against clock
+ * skew. If the refresher's clock is ahead of the reader's, the
+ * snapshot's timestamp appears to be in the future, and the reader
+ * fails closed rather than trusting it. Clamping the age to zero and
+ * treating the snapshot as fresh would fail open for an arbitrarily
+ * large skew, so the explicit check is required.
  */
 final readonly class FlagSnapshot
 {
@@ -44,6 +57,14 @@ final readonly class FlagSnapshot
     public function isWithinMaxAge(\DateTimeImmutable $now, int $maxAgeSeconds): bool
     {
         if (! $this->available) {
+            return false;
+        }
+
+        // A snapshot whose refreshedAt is in the future relative to
+        // the caller's clock is not authorization, regardless of its
+        // value. This is the reader-side clock-skew defense; it fails
+        // closed.
+        if ($this->refreshedAt->getTimestamp() > $now->getTimestamp()) {
             return false;
         }
 
