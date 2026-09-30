@@ -97,9 +97,11 @@ jobs:
       - name: PHPStan
         run: ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress
 
-      - name: Composer audit (non-blocking)
-        run: composer audit || true
-        continue-on-error: true
+      - name: Check platform requirements
+        run: composer check-platform-reqs
+
+      - name: Composer audit
+        run: composer audit --locked
 
       - name: Tests
-        run: php artisan test
+        run: php vendor/bin/phpunit --fail-on-skipped
