@@ -18,16 +18,17 @@ use Throwable;
 /**
  * Integration tests for the refresher against a real Redis.
  *
- * These tests exercise the behaviors a fake store cannot prove:
- * atomic publication guarded by the live lease, rejection of a
- * stale-token publication after lease takeover, and recovery after
- * an upstream outage. The lease TTL bound and the mid-run takeover
- * use real timing, with bounded waits.
+ * Every run() call passes a bounded stop condition with two
+ * independent limits: a refresh-cycle count and an acquire-attempt
+ * count. A refresh-count-only stop condition cannot fire while the
+ * refresher is waiting to reacquire a lease, because refreshCount
+ * only advances inside the main loop. That produced an unbounded
+ * loop in CI until the runner was shut down. The acquire-attempt
+ * bound ends the run in that case.
  *
- * Locally, if Redis is not reachable (no phpredis extension or no
- * server), the tests skip with a clear message. In CI the Redis
- * extension and service are mandatory and the build fails if any of
- * these tests skip.
+ * Locally, if Redis is not reachable, the tests skip. In CI, the
+ * Redis extension and service are mandatory and the build fails if
+ * any of these tests skip.
  */
 final class GovernanceRefresherRedisTest extends TestCase
 {
@@ -93,7 +94,6 @@ final class GovernanceRefresherRedisTest extends TestCase
         int $minPollSeconds = 1,
         int $freshnessBoundSeconds = 90,
         int $clockSkewToleranceSeconds = 5,
-        ?callable $sleeper = null,
     ): GovernanceRefresher {
         return new GovernanceRefresher(
             source: $source,
@@ -107,8 +107,43 @@ final class GovernanceRefresherRedisTest extends TestCase
             connectTimeoutSeconds: 3,
             maxAttempts: 1,
             leaseSafetyMarginSeconds: 10,
-            sleeper: $sleeper,
+            sleeper: static function (int $seconds): void {
+                // The tests use real time only where a real TTL is
+                // needed. The recording of chosen intervals is done
+                // in the unit tests; here the sleeps are kept
+                // minimal by choosing short configured intervals.
+                if ($seconds > 0) {
+                    sleep($seconds);
+                }
+            },
         );
+    }
+
+    /**
+     * A stop condition with two independent bounds: refresh cycles
+     * and acquire attempts. Either firing ends the run. This is the
+     * only thing that keeps a test from hanging when the refresher
+     * is stuck in the acquire loop.
+     *
+     * @return callable(): bool
+     */
+    private function boundedStop(
+        FakeRedisRefresherSource $source,
+        RedisFlagSnapshotStore $store,
+        int $maxRefreshCycles = 5,
+        int $maxAcquireAttempts = 10,
+    ): callable {
+        return function () use ($source, $store, $maxRefreshCycles, $maxAcquireAttempts): bool {
+            if ($source->refreshCount >= $maxRefreshCycles) {
+                return true;
+            }
+
+            if ($store->acquireAttempts >= $maxAcquireAttempts) {
+                return true;
+            }
+
+            return false;
+        };
     }
 
     // -----------------------------------------------------------------
@@ -150,15 +185,23 @@ final class GovernanceRefresherRedisTest extends TestCase
             store: $store,
             leaseTtlSeconds: 90,
             reacquireBackoffSeconds: 0,
+            minPollSeconds: 1,
         );
 
-        $refresher->run(shouldStop: function () use ($source): bool {
-            return $source->refreshCount >= 2;
-        });
+        $refresher->run(shouldStop: $this->boundedStop(
+            source: $source,
+            store: $store,
+            maxRefreshCycles: 2,
+            maxAcquireAttempts: 10,
+        ));
 
         $read = $store->current($this->flagKey);
         $this->assertTrue($read->available);
     }
+
+    // -----------------------------------------------------------------
+    // Slow refresh under a long lease: publishes successfully
+    // -----------------------------------------------------------------
 
     public function test_slow_refresh_under_a_long_lease_publishes_successfully(): void
     {
@@ -178,23 +221,42 @@ final class GovernanceRefresherRedisTest extends TestCase
             store: $store,
             leaseTtlSeconds: 90,
             reacquireBackoffSeconds: 0,
+            minPollSeconds: 1,
         );
 
-        $refresher->run(shouldStop: function () use ($source): bool {
-            return $source->refreshCount >= 2;
-        });
+        $refresher->run(shouldStop: $this->boundedStop(
+            source: $source,
+            store: $store,
+            maxRefreshCycles: 2,
+            maxAcquireAttempts: 10,
+        ));
 
         $read = $store->current($this->flagKey);
         $this->assertTrue($read->available);
         $this->assertTrue($read->value);
     }
 
+    // -----------------------------------------------------------------
+    // Mid-run takeover: the refresher's token is rejected
+    // -----------------------------------------------------------------
+
     public function test_mid_run_takeover_rejects_the_old_token_and_the_new_owner_value_remains(): void
     {
+        // The refresher acquires the lease with T1, then calls
+        // refresh(). While refresh() is in flight, the takeover
+        // callable replaces the lease with a different token and
+        // publishes a different value. When the refresher's refresh
+        // returns and it tries to publish with T1, the atomic guard
+        // rejects the write. The store holds the new owner's value.
+        //
+        // The refresher then enters the acquire loop. The lease is
+        // held by the takeover owner with a short TTL, so the
+        // refresher may reacquire; if it does not, the bounded
+        // acquire-attempt limit ends the run.
         $store = $this->store();
 
         $source = new FakeRedisRefresherSource;
-        $source->setRefreshDelaySeconds(3);
+        $source->setRefreshDelaySeconds(2);
         $source->queueSnapshot(new FlagSnapshot(
             key: $this->flagKey,
             value: true,
@@ -202,12 +264,10 @@ final class GovernanceRefresherRedisTest extends TestCase
             available: true,
         ));
 
-        // The takeover happens inside refresh(), which is the only
-        // point in a single-process test where a Redis operation can
-        // be interleaved with the refresher's blocking call.
-        $source->setTakeoverCallable(function () use ($store): void {
+        // Takeover fires once, on the first refresh.
+        $source->setTakeoverCallableOnce(function () use ($store): void {
             $this->redis->command('del', [$this->leaseKey]);
-            $store->acquireLease('new-owner', 90);
+            $store->acquireLease('new-owner', 2);
             $store->put(new FlagSnapshot(
                 key: $this->flagKey,
                 value: false,
@@ -221,14 +281,19 @@ final class GovernanceRefresherRedisTest extends TestCase
             store: $store,
             leaseTtlSeconds: 90,
             reacquireBackoffSeconds: 0,
+            minPollSeconds: 1,
         );
 
-        $refresher->run(shouldStop: function () use ($source): bool {
-            return $source->refreshCount >= 2;
-        });
+        $refresher->run(shouldStop: $this->boundedStop(
+            source: $source,
+            store: $store,
+            maxRefreshCycles: 3,
+            maxAcquireAttempts: 5,
+        ));
 
-        // The new owner's value (false) must remain; the refresher's
-        // stale token must be rejected at publication.
+        // The store must hold the new owner's value (false), not the
+        // refresher's (true). If the refresher had been able to
+        // publish with its stale token, the value would be true.
         $read = $store->current($this->flagKey);
         $this->assertTrue($read->available);
         $this->assertFalse($read->value, 'The new owner value must remain; the old token must be rejected.');
@@ -237,7 +302,7 @@ final class GovernanceRefresherRedisTest extends TestCase
 
 /**
  * Fake FlagSource for the Redis refresher tests. Supports a refresh
- * delay and an optional takeover callable that runs inside refresh().
+ * delay and a takeover callable that fires at most once.
  */
 final class FakeRedisRefresherSource implements FlagSource
 {
@@ -254,7 +319,7 @@ final class FakeRedisRefresherSource implements FlagSource
 
     public int $refreshCount = 0;
 
-    private int $nextPollSecondsValue = 1;
+    public int $nextPollSeconds = 1;
 
     public function queueSnapshot(FlagSnapshot $snapshot): void
     {
@@ -273,7 +338,7 @@ final class FakeRedisRefresherSource implements FlagSource
         $this->refreshDelaySeconds = $seconds;
     }
 
-    public function setTakeoverCallable(callable $callable): void
+    public function setTakeoverCallableOnce(callable $callable): void
     {
         $this->takeoverCallable = $callable;
     }
@@ -291,8 +356,12 @@ final class FakeRedisRefresherSource implements FlagSource
             sleep($this->refreshDelaySeconds);
         }
 
+        // The takeover callable fires exactly once. Firing on every
+        // refresh would keep re-taking the lease and never let the
+        // refresher observe the rejection.
         if ($this->takeoverCallable !== null) {
             ($this->takeoverCallable)();
+            $this->takeoverCallable = null;
         }
 
         if ($this->snapshots === []) {
@@ -309,13 +378,8 @@ final class FakeRedisRefresherSource implements FlagSource
         return $snapshot;
     }
 
-    public function setNextPollSeconds(int $seconds): void
-    {
-        $this->nextPollSecondsValue = $seconds;
-    }
-
     public function nextPollSeconds(): int
     {
-        return $this->nextPollSecondsValue;
+        return $this->nextPollSeconds;
     }
 }
