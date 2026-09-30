@@ -93,6 +93,17 @@ confirmed email subscription and observed real SDK and alarm delivery
 in staging. See ADR-010 and docs/runbooks/governance-alerts.md.
 
 ### C4 — AWS deployment controls and staff identity
+C4.1 prepared for a dedicated private staging account. New VPC/data subnets,
+RDS, Redis, ECR, private service endpoints, internal ALB, fixed SSM reviewer
+tunnel, separate workload/execution roles and provisioning tasks are defined.
+Offline cfn-lint and nine security contract tests passed; local PHP/container
+checks and CI pending. No resources created. Desired counts remain zero until
+locked-runtime-role workflow defects and staging prerequisites are verified.
+See ADR-012 and docs/runbooks/staging-foundation.md. Account ID, exact supported
+engine minors, AZs, access assignment and release image digest are deployment
+inputs. Cognito, two-person AppConfig change controls and operational exercises
+remain separate C4 work.
+
 Scope (each sub-item is its own batch and its own ADR):
 - ECS Fargate task definitions for API and workers with
   least-privilege task roles.
@@ -114,7 +125,7 @@ Scope (each sub-item is its own batch and its own ADR):
 
 ### Laravel 12 upgrade
 Batch 03 dependency resolution, lock review, local acceptance and audit
-passed; CI verification pending. Resolved Laravel 12.69.3, Collision
+passed; CI verification passed. Resolved Laravel 12.69.3, Collision
 8.9.5 and PHPUnit 11.5.56. Full suite: 287 tests, 912 assertions, no
 skips; Pint, PHPStan and platform checks passed. Scheduled before operational deployment. Targets Laravel
 `^12.69.3`, Collision `^8.9.5` and PHPUnit `^11.5.50`, with the existing

@@ -255,7 +255,7 @@ configuration, permissions, limitations and the pending staging evidence.
 
 ## Laravel 12 upgrade batch
 
-Batch 03 is locally verified; CI verification remains pending. The reviewed
+Batch 03 is locally verified; CI verification passed. The reviewed
 Composer lock resolves Laravel 12.69.3, Collision 8.9.5 and PHPUnit 11.5.56.
 Composer resolves for PHP 8.2.26; actual installed platform checks passed.
 The full suite passed with 287 tests, 912 assertions and zero skips, including
@@ -263,3 +263,12 @@ real Redis integration. Pint, PHPStan and composer audit --locked passed.
 The AWS SDK remains pinned to 3.372.0. Commit composer.json and composer.lock
 together. CI audit is blocking. See ADR-011. Staging and live-money readiness
 remain separate.
+
+## Private staging preparation
+
+C4.1 supplies offline-validated CloudFormation and container definitions for a
+dedicated af-south-1 staging account. No resources are deployed; application
+counts default zero. Local Docker/PHP checks and CI remain pending. See
+[staging foundation runbook](docs/runbooks/staging-foundation.md) and ADR-012
+for inputs, provisioning order, costs, IAM-authenticated reviewer access and
+the locked-runtime-role defects that must be resolved before task activation.

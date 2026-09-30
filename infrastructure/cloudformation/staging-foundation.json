@@ -1,0 +1,1898 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Furaia dedicated staging foundation. Private workloads. No application deployment.",
+  "Parameters": {
+    "ExpectedAccountId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}"
+    },
+    "AvailabilityZones": {
+      "Type": "List<AWS::EC2::AvailabilityZone::Name>"
+    },
+    "VpcCidr": {
+      "Type": "String",
+      "Default": "10.42.0.0/16"
+    },
+    "AppSubnetACidr": {
+      "Type": "String",
+      "Default": "10.42.10.0/24"
+    },
+    "AppSubnetBCidr": {
+      "Type": "String",
+      "Default": "10.42.11.0/24"
+    },
+    "DataSubnetACidr": {
+      "Type": "String",
+      "Default": "10.42.20.0/24"
+    },
+    "DataSubnetBCidr": {
+      "Type": "String",
+      "Default": "10.42.21.0/24"
+    },
+    "DbInstanceClass": {
+      "Type": "String",
+      "Default": "db.t4g.small"
+    },
+    "DbEngineVersion": {
+      "Type": "String",
+      "Description": "Supported current patched PostgreSQL 17 minor in af-south-1",
+      "AllowedPattern": "17\\.[0-9]+"
+    },
+    "RedisNodeType": {
+      "Type": "String",
+      "Default": "cache.t4g.small"
+    },
+    "RedisEngineVersion": {
+      "Type": "String",
+      "Description": "Supported patched Redis OSS 7 minor in af-south-1",
+      "AllowedPattern": "7\\.[0-9]+(\\.[0-9]+)?"
+    },
+    "RelayAmi": {
+      "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
+      "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+    },
+    "RelayInstanceType": {
+      "Type": "String",
+      "Default": "t3.micro"
+    },
+    "S3PrefixListId": {
+      "Type": "String",
+      "AllowedPattern": "pl-[a-z0-9]+",
+      "Description": "Regional AWS S3 managed prefix-list ID; discover read-only before provisioning"
+    }
+  },
+  "Rules": {
+    "DedicatedAccount": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ExpectedAccountId"
+              },
+              {
+                "Ref": "AWS::AccountId"
+              }
+            ]
+          },
+          "AssertDescription": "Deploy only into the supplied dedicated staging account."
+        }
+      ]
+    },
+    "CapeTown": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "af-south-1"
+            ]
+          },
+          "AssertDescription": "This staging design is for af-south-1."
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Vpc": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": {
+        "CidrBlock": {
+          "Ref": "VpcCidr"
+        },
+        "EnableDnsSupport": true,
+        "EnableDnsHostnames": true,
+        "Tags": [
+          {
+            "Key": "Environment",
+            "Value": "staging"
+          }
+        ]
+      }
+    },
+    "AppA": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": {
+          "Ref": "AppSubnetACidr"
+        },
+        "AvailabilityZone": {
+          "Fn::Select": [
+            0,
+            {
+              "Ref": "AvailabilityZones"
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "AppARoutes": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      }
+    },
+    "AppAAssociation": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "SubnetId": {
+          "Ref": "AppA"
+        },
+        "RouteTableId": {
+          "Ref": "AppARoutes"
+        }
+      }
+    },
+    "AppB": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": {
+          "Ref": "AppSubnetBCidr"
+        },
+        "AvailabilityZone": {
+          "Fn::Select": [
+            1,
+            {
+              "Ref": "AvailabilityZones"
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "AppBRoutes": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      }
+    },
+    "AppBAssociation": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "SubnetId": {
+          "Ref": "AppB"
+        },
+        "RouteTableId": {
+          "Ref": "AppBRoutes"
+        }
+      }
+    },
+    "DataA": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": {
+          "Ref": "DataSubnetACidr"
+        },
+        "AvailabilityZone": {
+          "Fn::Select": [
+            0,
+            {
+              "Ref": "AvailabilityZones"
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "DataARoutes": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      }
+    },
+    "DataAAssociation": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "SubnetId": {
+          "Ref": "DataA"
+        },
+        "RouteTableId": {
+          "Ref": "DataARoutes"
+        }
+      }
+    },
+    "DataB": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "CidrBlock": {
+          "Ref": "DataSubnetBCidr"
+        },
+        "AvailabilityZone": {
+          "Fn::Select": [
+            1,
+            {
+              "Ref": "AvailabilityZones"
+            }
+          ]
+        },
+        "MapPublicIpOnLaunch": false
+      }
+    },
+    "DataBRoutes": {
+      "Type": "AWS::EC2::RouteTable",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      }
+    },
+    "DataBAssociation": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Properties": {
+        "SubnetId": {
+          "Ref": "DataB"
+        },
+        "RouteTableId": {
+          "Ref": "DataBRoutes"
+        }
+      }
+    },
+    "ApiSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Api",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "WorkerSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Worker",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "RefresherSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Refresher",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "MigrationSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Migration",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "RelaySg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Relay",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "AlbSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Alb",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "DatabaseSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Database",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "RedisSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Redis",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "EndpointsSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Furaia staging Endpoints",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "DatabaseApiIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "DatabaseSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "ApiSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432
+      }
+    },
+    "ApiDatabaseEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "ApiSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "DatabaseSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432
+      }
+    },
+    "DatabaseWorkerIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "DatabaseSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "WorkerSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432
+      }
+    },
+    "WorkerDatabaseEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "WorkerSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "DatabaseSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432
+      }
+    },
+    "DatabaseMigrationIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "DatabaseSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "MigrationSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432
+      }
+    },
+    "MigrationDatabaseEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "MigrationSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "DatabaseSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 5432,
+        "ToPort": 5432
+      }
+    },
+    "RedisApiIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RedisSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "ApiSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379
+      }
+    },
+    "ApiRedisEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "ApiSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "RedisSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379
+      }
+    },
+    "RedisWorkerIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RedisSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "WorkerSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379
+      }
+    },
+    "WorkerRedisEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "WorkerSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "RedisSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379
+      }
+    },
+    "RedisRefresherIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RedisSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "RefresherSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379
+      }
+    },
+    "RefresherRedisEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RefresherSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "RedisSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 6379,
+        "ToPort": 6379
+      }
+    },
+    "AlbRelayIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "AlbSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "RelaySg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 80,
+        "ToPort": 80
+      }
+    },
+    "RelayAlbEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RelaySg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "AlbSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 80,
+        "ToPort": 80
+      }
+    },
+    "ApiAlbIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "ApiSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "AlbSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 8080,
+        "ToPort": 8080
+      }
+    },
+    "AlbApiEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "AlbSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "ApiSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 8080,
+        "ToPort": 8080
+      }
+    },
+    "EndpointsApiIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "ApiSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "ApiEndpointsEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "ApiSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "EndpointsWorkerIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "WorkerSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "WorkerEndpointsEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "WorkerSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "EndpointsRefresherIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "RefresherSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "RefresherEndpointsEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RefresherSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "EndpointsMigrationIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "MigrationSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "MigrationEndpointsEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "MigrationSg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "EndpointsRelayIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "RelaySg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "RelayEndpointsEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RelaySg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "EndpointsSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "S3Endpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.s3"
+        },
+        "VpcEndpointType": "Gateway",
+        "RouteTableIds": [
+          {
+            "Ref": "AppARoutes"
+          },
+          {
+            "Ref": "AppBRoutes"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": "*",
+              "Action": [
+                "s3:GetObject"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:s3:::prod-${AWS::Region}-starport-layer-bucket/*"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ApiS3Egress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "ApiSg"
+        },
+        "DestinationPrefixListId": {
+          "Ref": "S3PrefixListId"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "WorkerS3Egress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "WorkerSg"
+        },
+        "DestinationPrefixListId": {
+          "Ref": "S3PrefixListId"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "RefresherS3Egress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RefresherSg"
+        },
+        "DestinationPrefixListId": {
+          "Ref": "S3PrefixListId"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "MigrationS3Egress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Properties": {
+        "GroupId": {
+          "Ref": "MigrationSg"
+        },
+        "DestinationPrefixListId": {
+          "Ref": "S3PrefixListId"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "EcrApi": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.ecr.api"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointsSg"
+          }
+        ]
+      }
+    },
+    "EcrDkr": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.ecr.dkr"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointsSg"
+          }
+        ]
+      }
+    },
+    "LogsEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.logs"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointsSg"
+          }
+        ]
+      }
+    },
+    "SecretsEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.secretsmanager"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointsSg"
+          }
+        ]
+      }
+    },
+    "AppConfigEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.appconfigdata"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointsSg"
+          }
+        ]
+      }
+    },
+    "SsmEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.ssm"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointsSg"
+          }
+        ]
+      }
+    },
+    "SsmMessagesEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.ssmmessages"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "EndpointsSg"
+          }
+        ]
+      }
+    },
+    "Key": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "Description": "Furaia staging infrastructure encryption",
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AccountAdministration",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            }
+          ]
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "AppDbSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "KmsKeyId": {
+          "Ref": "Key"
+        },
+        "GenerateSecretString": {
+          "PasswordLength": 40,
+          "ExcludePunctuation": true,
+          "SecretStringTemplate": "{\"username\": \"furaia_app\"}",
+          "GenerateStringKey": "password"
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "MigratorSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "KmsKeyId": {
+          "Ref": "Key"
+        },
+        "GenerateSecretString": {
+          "PasswordLength": 40,
+          "ExcludePunctuation": true,
+          "SecretStringTemplate": "{\"username\": \"furaia_migrator\"}",
+          "GenerateStringKey": "password"
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "RedisSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "KmsKeyId": {
+          "Ref": "Key"
+        },
+        "GenerateSecretString": {
+          "PasswordLength": 40,
+          "ExcludePunctuation": true,
+          "SecretStringTemplate": "{}",
+          "GenerateStringKey": "password"
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "AppKeySecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "KmsKeyId": {
+          "Ref": "Key"
+        },
+        "GenerateSecretString": {
+          "PasswordLength": 32,
+          "ExcludePunctuation": true
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "FakeRailSecret": {
+      "Type": "AWS::SecretsManager::Secret",
+      "Properties": {
+        "KmsKeyId": {
+          "Ref": "Key"
+        },
+        "GenerateSecretString": {
+          "PasswordLength": 40,
+          "ExcludePunctuation": true,
+          "SecretStringTemplate": "{}",
+          "GenerateStringKey": "password"
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "DbParameters": {
+      "Type": "AWS::RDS::DBParameterGroup",
+      "Properties": {
+        "Description": "PostgreSQL TLS required",
+        "Family": "postgres17",
+        "Parameters": {
+          "rds.force_ssl": "1"
+        }
+      }
+    },
+    "DbSubnets": {
+      "Type": "AWS::RDS::DBSubnetGroup",
+      "Properties": {
+        "DBSubnetGroupDescription": "Isolated data subnets",
+        "SubnetIds": [
+          {
+            "Ref": "DataA"
+          },
+          {
+            "Ref": "DataB"
+          }
+        ]
+      }
+    },
+    "Database": {
+      "Type": "AWS::RDS::DBInstance",
+      "Properties": {
+        "Engine": "postgres",
+        "EngineVersion": {
+          "Ref": "DbEngineVersion"
+        },
+        "DBInstanceClass": {
+          "Ref": "DbInstanceClass"
+        },
+        "DBName": "furaia",
+        "AllocatedStorage": "30",
+        "MaxAllocatedStorage": 100,
+        "StorageType": "gp3",
+        "StorageEncrypted": true,
+        "KmsKeyId": {
+          "Ref": "Key"
+        },
+        "MasterUsername": "furaia_admin",
+        "ManageMasterUserPassword": true,
+        "MasterUserSecret": {
+          "KmsKeyId": {
+            "Ref": "Key"
+          }
+        },
+        "DBSubnetGroupName": {
+          "Ref": "DbSubnets"
+        },
+        "VPCSecurityGroups": [
+          {
+            "Ref": "DatabaseSg"
+          }
+        ],
+        "DBParameterGroupName": {
+          "Ref": "DbParameters"
+        },
+        "PubliclyAccessible": false,
+        "MultiAZ": true,
+        "BackupRetentionPeriod": 7,
+        "DeletionProtection": true,
+        "AutoMinorVersionUpgrade": true,
+        "CopyTagsToSnapshot": true,
+        "EnableCloudwatchLogsExports": [
+          "postgresql",
+          "upgrade"
+        ]
+      },
+      "DeletionPolicy": "Snapshot",
+      "UpdateReplacePolicy": "Snapshot"
+    },
+    "RedisSubnets": {
+      "Type": "AWS::ElastiCache::SubnetGroup",
+      "Properties": {
+        "Description": "Isolated data subnets",
+        "SubnetIds": [
+          {
+            "Ref": "DataA"
+          },
+          {
+            "Ref": "DataB"
+          }
+        ]
+      }
+    },
+    "RedisParameters": {
+      "Type": "AWS::ElastiCache::ParameterGroup",
+      "Properties": {
+        "Description": "Governance snapshots must not be evicted",
+        "CacheParameterGroupFamily": "redis7",
+        "Properties": {
+          "maxmemory-policy": "noeviction"
+        }
+      }
+    },
+    "Redis": {
+      "Type": "AWS::ElastiCache::ReplicationGroup",
+      "Properties": {
+        "ReplicationGroupDescription": "Furaia staging Redis with failover",
+        "Engine": "redis",
+        "EngineVersion": {
+          "Ref": "RedisEngineVersion"
+        },
+        "CacheNodeType": {
+          "Ref": "RedisNodeType"
+        },
+        "NumCacheClusters": 2,
+        "AutomaticFailoverEnabled": true,
+        "MultiAZEnabled": true,
+        "AtRestEncryptionEnabled": true,
+        "KmsKeyId": {
+          "Ref": "Key"
+        },
+        "TransitEncryptionEnabled": true,
+        "TransitEncryptionMode": "required",
+        "AuthToken": {
+          "Fn::Sub": "{{resolve:secretsmanager:${RedisSecret}:SecretString:password}}"
+        },
+        "CacheSubnetGroupName": {
+          "Ref": "RedisSubnets"
+        },
+        "CacheParameterGroupName": {
+          "Ref": "RedisParameters"
+        },
+        "SecurityGroupIds": [
+          {
+            "Ref": "RedisSg"
+          }
+        ],
+        "SnapshotRetentionLimit": 7,
+        "AutoMinorVersionUpgrade": true
+      },
+      "DeletionPolicy": "Snapshot",
+      "UpdateReplacePolicy": "Snapshot"
+    },
+    "Repository": {
+      "Type": "AWS::ECR::Repository",
+      "Properties": {
+        "ImageTagMutability": "IMMUTABLE",
+        "ImageScanningConfiguration": {
+          "ScanOnPush": true
+        },
+        "EncryptionConfiguration": {
+          "EncryptionType": "KMS",
+          "KmsKey": {
+            "Ref": "Key"
+          }
+        }
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "LogGroup": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 30
+      },
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "Cluster": {
+      "Type": "AWS::ECS::Cluster",
+      "Properties": {
+        "ClusterSettings": [
+          {
+            "Name": "containerInsights",
+            "Value": "enabled"
+          }
+        ]
+      }
+    },
+    "Alb": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": {
+        "Scheme": "internal",
+        "Type": "application",
+        "Subnets": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroups": [
+          {
+            "Ref": "AlbSg"
+          }
+        ],
+        "LoadBalancerAttributes": [
+          {
+            "Key": "deletion_protection.enabled",
+            "Value": "true"
+          }
+        ]
+      }
+    },
+    "Targets": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "Port": 8080,
+        "Protocol": "HTTP",
+        "TargetType": "ip",
+        "HealthCheckPath": "/up",
+        "HealthCheckIntervalSeconds": 30,
+        "HealthyThresholdCount": 2,
+        "UnhealthyThresholdCount": 3,
+        "TargetGroupAttributes": [
+          {
+            "Key": "deregistration_delay.timeout_seconds",
+            "Value": "60"
+          }
+        ]
+      }
+    },
+    "Listener": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Properties": {
+        "LoadBalancerArn": {
+          "Ref": "Alb"
+        },
+        "Port": 80,
+        "Protocol": "HTTP",
+        "DefaultActions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "Targets"
+            }
+          }
+        ]
+      }
+    },
+    "RelayRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SsmAgent",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:UpdateInstanceInformation",
+                    "ssmmessages:CreateControlChannel",
+                    "ssmmessages:CreateDataChannel",
+                    "ssmmessages:OpenControlChannel",
+                    "ssmmessages:OpenDataChannel"
+                  ],
+                  "Resource": "*"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "RelayProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "RelayRole"
+          }
+        ]
+      }
+    },
+    "Relay": {
+      "Type": "AWS::EC2::Instance",
+      "Properties": {
+        "ImageId": {
+          "Ref": "RelayAmi"
+        },
+        "InstanceType": {
+          "Ref": "RelayInstanceType"
+        },
+        "SubnetId": {
+          "Ref": "AppA"
+        },
+        "SecurityGroupIds": [
+          {
+            "Ref": "RelaySg"
+          }
+        ],
+        "IamInstanceProfile": {
+          "Ref": "RelayProfile"
+        },
+        "MetadataOptions": {
+          "HttpTokens": "required",
+          "HttpEndpoint": "enabled"
+        },
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": "/dev/xvda",
+            "Ebs": {
+              "VolumeSize": 8,
+              "Encrypted": true,
+              "VolumeType": "gp3"
+            }
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "furaia-staging-access-relay"
+          }
+        ]
+      }
+    },
+    "ApiTunnel": {
+      "Type": "AWS::SSM::Document",
+      "Properties": {
+        "DocumentType": "Session",
+        "Content": {
+          "schemaVersion": "1.0",
+          "description": "Only tunnel to the internal Furaia staging API; no host or remote-port inputs",
+          "sessionType": "Port",
+          "parameters": {
+            "localPortNumber": {
+              "type": "String",
+              "default": "8080",
+              "allowedPattern": "^[1-9][0-9]{3,4}$"
+            }
+          },
+          "properties": {
+            "host": {
+              "Fn::GetAtt": [
+                "Alb",
+                "DNSName"
+              ]
+            },
+            "portNumber": "80",
+            "localPortNumber": "{{ localPortNumber }}",
+            "type": "LocalPortForwarding"
+          },
+          "inputs": {
+            "idleSessionTimeout": "15",
+            "maxSessionDuration": "60"
+          }
+        }
+      }
+    },
+    "ReviewerPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "Description": "Attach only to dedicated staging Identity Center reviewer permission set; no shell or DB access",
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "ssm:StartSession",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Relay}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ApiTunnel}"
+                }
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "ssm:TerminateSession",
+                "ssm:ResumeSession"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:session/${!aws:userid}-*"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "AuditBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "Retention",
+              "Status": "Enabled",
+              "ExpirationInDays": 365,
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 30
+              }
+            }
+          ]
+        }
+      }
+    },
+    "AuditBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "AuditBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudtrail.amazonaws.com"
+              },
+              "Action": "s3:GetBucketAcl",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuditBucket",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/furaia-staging-control-plane"
+                  }
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudtrail.amazonaws.com"
+              },
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${AuditBucket.Arn}/AWSLogs/${AWS::AccountId}/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudtrail:${AWS::Region}:${AWS::AccountId}:trail/furaia-staging-control-plane"
+                  },
+                  "s3:x-amz-acl": "bucket-owner-full-control"
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "AuditBucket",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${AuditBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ControlPlaneTrail": {
+      "Type": "AWS::CloudTrail::Trail",
+      "DependsOn": "AuditBucketPolicy",
+      "Properties": {
+        "TrailName": "furaia-staging-control-plane",
+        "S3BucketName": {
+          "Ref": "AuditBucket"
+        },
+        "IsLogging": true,
+        "IsMultiRegionTrail": true,
+        "IncludeGlobalServiceEvents": true,
+        "EnableLogFileValidation": true,
+        "EventSelectors": [
+          {
+            "ReadWriteType": "All",
+            "IncludeManagementEvents": true
+          }
+        ]
+      }
+    },
+    "FlagApplication": {
+      "Type": "AWS::AppConfig::Application",
+      "Properties": {
+        "Name": "furaia"
+      }
+    },
+    "FlagEnvironment": {
+      "Type": "AWS::AppConfig::Environment",
+      "Properties": {
+        "ApplicationId": {
+          "Ref": "FlagApplication"
+        },
+        "Name": "staging"
+      }
+    },
+    "FlagProfile": {
+      "Type": "AWS::AppConfig::ConfigurationProfile",
+      "Properties": {
+        "ApplicationId": {
+          "Ref": "FlagApplication"
+        },
+        "Name": "monetary-flags",
+        "LocationUri": "hosted",
+        "Type": "AWS.Freeform",
+        "Validators": [
+          {
+            "Type": "JSON_SCHEMA",
+            "Content": "{\"type\": \"object\", \"additionalProperties\": false, \"required\": [\"furaia.money_writes_enabled\"], \"properties\": {\"furaia.money_writes_enabled\": {\"type\": \"boolean\"}}}"
+          }
+        ]
+      }
+    },
+    "DisabledFlagVersion": {
+      "Type": "AWS::AppConfig::HostedConfigurationVersion",
+      "Properties": {
+        "ApplicationId": {
+          "Ref": "FlagApplication"
+        },
+        "ConfigurationProfileId": {
+          "Ref": "FlagProfile"
+        },
+        "ContentType": "application/json",
+        "Content": "{\"furaia.money_writes_enabled\":false}"
+      }
+    }
+  },
+  "Outputs": {
+    "Vpc": {
+      "Value": {
+        "Ref": "Vpc"
+      }
+    },
+    "AppA": {
+      "Value": {
+        "Ref": "AppA"
+      }
+    },
+    "AppB": {
+      "Value": {
+        "Ref": "AppB"
+      }
+    },
+    "ApiSg": {
+      "Value": {
+        "Ref": "ApiSg"
+      }
+    },
+    "WorkerSg": {
+      "Value": {
+        "Ref": "WorkerSg"
+      }
+    },
+    "RefresherSg": {
+      "Value": {
+        "Ref": "RefresherSg"
+      }
+    },
+    "MigrationSg": {
+      "Value": {
+        "Ref": "MigrationSg"
+      }
+    },
+    "Cluster": {
+      "Value": {
+        "Ref": "Cluster"
+      }
+    },
+    "Targets": {
+      "Value": {
+        "Ref": "Targets"
+      }
+    },
+    "LogGroup": {
+      "Value": {
+        "Ref": "LogGroup"
+      }
+    },
+    "AppDbSecret": {
+      "Value": {
+        "Ref": "AppDbSecret"
+      }
+    },
+    "MigratorSecret": {
+      "Value": {
+        "Ref": "MigratorSecret"
+      }
+    },
+    "RedisSecret": {
+      "Value": {
+        "Ref": "RedisSecret"
+      }
+    },
+    "AppKeySecret": {
+      "Value": {
+        "Ref": "AppKeySecret"
+      }
+    },
+    "FakeRailSecret": {
+      "Value": {
+        "Ref": "FakeRailSecret"
+      }
+    },
+    "ApiTunnel": {
+      "Value": {
+        "Ref": "ApiTunnel"
+      }
+    },
+    "ReviewerPolicy": {
+      "Value": {
+        "Ref": "ReviewerPolicy"
+      }
+    },
+    "Relay": {
+      "Value": {
+        "Ref": "Relay"
+      }
+    },
+    "KeyArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Key",
+          "Arn"
+        ]
+      }
+    },
+    "RepositoryArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Repository",
+          "Arn"
+        ]
+      }
+    },
+    "RepositoryUri": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Repository",
+          "RepositoryUri"
+        ]
+      }
+    },
+    "DbHost": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Database",
+          "Endpoint.Address"
+        ]
+      }
+    },
+    "DbAdminSecretArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Database",
+          "MasterUserSecret.SecretArn"
+        ]
+      }
+    },
+    "RedisHost": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Redis",
+          "PrimaryEndPoint.Address"
+        ]
+      }
+    },
+    "AlbDns": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Alb",
+          "DNSName"
+        ]
+      }
+    },
+    "AuditBucket": {
+      "Value": {
+        "Ref": "AuditBucket"
+      }
+    },
+    "AppConfigApplicationId": {
+      "Value": {
+        "Ref": "FlagApplication"
+      }
+    },
+    "AppConfigEnvironmentId": {
+      "Value": {
+        "Ref": "FlagEnvironment"
+      }
+    },
+    "AppConfigProfileId": {
+      "Value": {
+        "Ref": "FlagProfile"
+      }
+    },
+    "DisabledFlagVersion": {
+      "Value": {
+        "Ref": "DisabledFlagVersion"
+      }
+    }
+  }
+}

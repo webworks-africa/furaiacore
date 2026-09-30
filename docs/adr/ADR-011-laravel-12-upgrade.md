@@ -1,7 +1,7 @@
 # ADR-011: Upgrade to Laravel 12 on PHP 8.2
 
 Date: 2026-09-30
-Status: Implemented and locally verified; CI verification pending
+Status: Implemented and locally verified; CI verification passed
 
 ## Context
 
@@ -90,7 +90,7 @@ Larastan, Ignition and brick/math versions are unchanged. The complete AWS
 SDK package record is unchanged. The PHP platform override is 8.2.26.
 The existing test base bootstrap worked without alteration.
 
-CI reproduction through composer install and mandatory real Redis tests
-remains pending. These results verify the tested behavior under the resolved
+The user confirmed green CI, including lock reproduction and mandatory
+real Redis tests. These results verify the tested behavior under the resolved
 local dependencies; they do not establish staging or live-money readiness.
 No deployments, AWS resources or notification sends occurred in this batch.
