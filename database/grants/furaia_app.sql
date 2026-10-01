@@ -35,7 +35,8 @@ GRANT EXECUTE ON FUNCTION post_journal(uuid) TO furaia_app;
 -- Sequences.
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO furaia_app;
 
-GRANT SELECT, INSERT, UPDATE ON holds TO furaia_app;
+GRANT SELECT ON holds TO furaia_app;
+REVOKE INSERT, UPDATE, DELETE ON holds FROM furaia_app;
 GRANT SELECT, INSERT, UPDATE ON rail_instructions TO furaia_app;
 GRANT SELECT, INSERT ON provider_events TO furaia_app;
 
@@ -50,11 +51,11 @@ GRANT SELECT, INSERT, UPDATE ON staff_credentials TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON staff_roles TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON staff_role_permissions TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON staff_grants TO furaia_app;
-GRANT SELECT, INSERT, UPDATE ON maker_checker_cases TO furaia_app; 
+GRANT SELECT, INSERT, UPDATE ON maker_checker_cases TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON maker_checker_executions TO furaia_app;
-GRANT SELECT, INSERT, UPDATE ON adjustment_templates TO furaia_app; 
+GRANT SELECT, INSERT, UPDATE ON adjustment_templates TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON adjustment_template_reason_codes TO furaia_app;
-GRANT SELECT, INSERT, UPDATE ON product_registry TO furaia_app; 
+GRANT SELECT, INSERT, UPDATE ON product_registry TO furaia_app;
 GRANT SELECT, INSERT, UPDATE ON customer_onboarding_policies TO furaia_app;
 
 -- Synthetic onboarding: allow only the customer fields verification changes.
@@ -66,3 +67,8 @@ GRANT SELECT ON sandbox_tokens TO furaia_app;
 
 -- Only zero initialization; no amount parameter or projection UPDATE capability.
 GRANT EXECUTE ON FUNCTION public.initialize_customer_account_balance(uuid, uuid, uuid) TO furaia_app;
+
+
+-- Reservation transitions change only reserved_minor and hold state.
+GRANT EXECUTE ON FUNCTION public.reserve_customer_hold(uuid, uuid, uuid, text, bigint, timestamptz) TO furaia_app;
+GRANT EXECUTE ON FUNCTION public.resolve_customer_hold(uuid, text) TO furaia_app;

@@ -37,8 +37,8 @@ final class RailSubmitConsumer
     {
         // Lease step: move the instruction from PENDING to SUBMITTING in a
         // short transaction. Committed before dispatch, so a crash after
-        // dispatch leaves it in SUBMITTING and the outbox row PENDING —
-        // the redelivery re-enters and picks up idempotently.
+        // dispatch may strand the committed inbox/SUBMITTING state. Recovery
+        // remains a separate repair; the hold gateway does not solve it.
         $instructionId = DB::transaction(function () use ($event): ?string {
             if (! $this->inbox->claim('rail.submit', $event->event_id)) {
                 return null;
@@ -114,7 +114,7 @@ final class RailSubmitConsumer
 
                 if ($locked->hold_id !== null) {
                     /** @var Hold $hold */
-                    $hold = Hold::query()->lockForUpdate()->findOrFail($locked->hold_id);
+                    $hold = Hold::query()->findOrFail($locked->hold_id);
                     $this->balances->release($hold, 'RAIL_DEFINITIVE_REJECT');
                 }
             }
@@ -143,6 +143,18 @@ final class RailSubmitConsumer
             ->where('legal_entity_id', $operation->legal_entity_id)
             ->firstOrFail();
 
+        // Consume this reservation before posting so a full-balance payout
+        // does not count its own hold against the posted debit. Both changes
+        // share the caller transaction; posting failure restores the hold.
+        if ($instruction->hold_id !== null) {
+            /** @var Hold $hold */
+            $hold = Hold::query()->findOrFail($instruction->hold_id);
+
+            if ($hold->state->value === 'ACTIVE') {
+                $this->balances->capture($hold);
+            }
+        }
+
         $this->posting->post(new JournalDraft(
             eventId: Uuid::v7()->toRfc4122(),
             legalEntityId: $operation->legal_entity_id,
@@ -155,15 +167,6 @@ final class RailSubmitConsumer
                 new JournalDraftLine($clearing->id, Side::CREDIT, $instruction->amount_minor, 2),
             ],
         ));
-
-        if ($instruction->hold_id !== null) {
-            /** @var Hold $hold */
-            $hold = Hold::query()->lockForUpdate()->findOrFail($instruction->hold_id);
-
-            if ($hold->state->value === 'ACTIVE') {
-                $this->balances->capture($hold);
-            }
-        }
 
         $operation->state = OperationState::SUBMITTED;
         $operation->version = $operation->version + 1;

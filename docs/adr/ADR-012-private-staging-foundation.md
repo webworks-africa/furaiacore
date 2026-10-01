@@ -86,7 +86,9 @@ attestation and not a substitute for test evidence.
 
 Existing grants deny writes required by PostgresBalanceGateway and
 HoldExpiryService to account_balances. ADR-013 prepares a zero-only initializer
-and limited synthetic onboarding grants; local/CI acceptance is pending.
+and limited synthetic onboarding grants; commit d24a3f1 passed local/CI.
+ADR-014 prepares controlled hold transitions and submission/expiry serialization;
+actual local database and CI acceptance remain pending.
 Governed KYC and journal update permissions still need runtime-role review.
 Do not fix this by granting posted-balance UPDATE or supplying migrator
 credentials to API/worker. Resolve through a separate related ledger/runtime

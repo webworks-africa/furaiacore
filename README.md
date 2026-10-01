@@ -283,7 +283,7 @@ may produce two runs for the same commit; both triggers are intentional.
 
 ### Runtime-role onboarding repair
 
-Prepared, local and CI verification pending. Account opening uses
+Commit d24a3f1 passed local and CI verification. Account opening uses
 `initialize_customer_account_balance(uuid, uuid, uuid)` to create only zero
 balances without direct runtime projection writes. Synthetic verification uses
 column-scoped customer grants and token resolution uses read-only access.
@@ -298,3 +298,18 @@ confirmed test schema-owner login for this harness, never the reverse.
 Do not add that test membership to runtime grants or staging bootstrap.
 See ADR-013. This does not resolve hold, governed KYC or recovery blockers;
 ECS desired counts must remain zero until the remaining acceptance evidence.
+
+### Runtime-role hold preparation
+
+ADR-014 introduces controlled reserve/resolve database functions. Runtime holds
+and balance projections remain read-only; execute privileges permit the validated
+reservation transitions. Accepted payout dispatch captures before posting inside
+one transaction. Expiry checks UNKNOWN/SUBMITTING/SUBMITTED and locks instructions
+before holds; a trigger prevents attaching or submitting a resolved hold.
+
+Local PostgreSQL and CI verification are pending. Run
+`php vendor/bin/phpunit --fail-on-skipped tests/Feature/Rail` first. New locking
+tests require both the schema-owner test connection and `pgsql_app` credentials
+for the same disposable test database. They have bounded lock/statement timeouts
+and no platform skips. Real Redis tests remain mandatory in CI. No AWS resources,
+notifications, production credentials or real-money features are activated.

@@ -1,7 +1,7 @@
 # ADR-013: Runtime onboarding without direct balance writes
 
 Date: 2026-09-30
-Status: Prepared; local and CI verification pending
+Status: Locally and CI verified (commit d24a3f1); staging verification pending
 
 ## Problem
 
@@ -101,3 +101,13 @@ workflow tests errored; negative permission results from that run do not prove
 runtime DML denial. PHPStan also flagged the rollback test's unreachable failure
 statement after its unconditional throw; that redundant statement is removed.
 No onboarding runtime verification is claimed until the corrected tests pass.
+
+
+## Verified baseline
+
+The user confirmed commit d24a3f1 locally and CI verified. Focused onboarding:
+16 tests, 142 assertions; posting invariants: 7 tests, 8 assertions; full suite:
+297 tests, 1,022 assertions, no skips, exit code zero. Pint passed 329 files,
+PHPStan and composer audit passed. After the test-only role membership was
+configured, runtime workflow tests executed as furaia_app. This verification
+supersedes the initial blocked run described above; it is not staging evidence.

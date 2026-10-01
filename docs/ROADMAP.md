@@ -199,7 +199,7 @@ validate AWS filter matching or actual delivery. The SNS probe is disabled
 by default; operational status remains pending even after code checks pass.
 
 
-### Runtime-role onboarding repair — prepared, verification pending
+### Runtime-role onboarding repair — locally and CI verified
 
 C4 activation prerequisite, first related repair batch: account opening now
 initializes only a zero projection through a narrowly scoped SECURITY DEFINER
@@ -210,5 +210,22 @@ authentication gains read-only sandbox token access. Governed KYC lock/evidence
 updates, holds/reservations, journal linkage and recovery defects remain pending.
 Ten new mandatory PostgreSQL runtime-role tests cover HTTP creation, verification,
 account opening/replay, KYC and ownership denial, initialization safety, privilege
-boundaries and rollback. No local/CI completion is claimed until actual results.
+boundaries and rollback. Commit d24a3f1 passed local and CI checks, confirmed by
+the user. Full suite: 297 tests, 1,022 assertions, no skips.
 See ADR-013. C4.1 CI trigger closure passed, confirmed by the user.
+
+
+### Runtime-role holds — prepared, local database and CI verification pending
+
+ADR-014 groups controlled reservation/resolution functions, read-only runtime
+holds, UNKNOWN-aware expiry and a rail submission guard. Direct projection
+writes remain denied. Accepted dispatch captures its own reservation before
+post_journal inside one transaction, allowing a full-balance payout and restoring
+the reservation on posting failure. Twenty new mandatory runtime-role tests
+include two bounded real PostgreSQL sessions for expiry/submission ordering.
+PHP syntax, Pint and PHPStan passed in the preparation PHP 8.3 environment;
+PHPUnit was blocked before test execution by a dependency bootstrap error and
+PostgreSQL is unavailable there. Actual local PostgreSQL tests and CI remain
+pending. Holds are not marked code-verified until those results pass.
+Outbox lease/inbox crash recovery, governed KYC, journal linkage, staff identity,
+AppConfig approvals and staging operational exercises remain outstanding.
