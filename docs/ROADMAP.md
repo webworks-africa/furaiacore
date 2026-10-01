@@ -358,7 +358,7 @@ Reconciliation scope acceptance passed on 2026-10-01: focused 30 tests / 227
 assertions; regressions 258 / 1,309; full suite 392 / 2,277, no skips. Pint
 (339 files), PHPStan, audit and diff checks passed; the user confirmed green CI.
 
-### Governance single refresh — prepared; local and CI acceptance pending
+### Governance single refresh — locally and CI verified
 
 ADR-021 repairs governance:refresh-flag --once, whose stop callback previously
 prevented lease acquisition and all refresh work while returning success.
@@ -372,3 +372,24 @@ Eight command cases and three real Redis integration cases are added; mandatory
 CI Redis and --fail-on-skipped remain. Full local/CI acceptance is required.
 The 90-second reader bound is unchanged. This does not complete staging drills,
 SNS delivery, Cognito/AppConfig approval, outbox/rail recovery or audit serialization.
+
+
+Governance single-refresh acceptance passed on 2026-10-01: focused 15 tests /
+96 assertions; governance 158 / 521; full suite 403 / 2,366, no skips. Pint
+(340 files), PHPStan, audit and diff checks passed; the user confirmed green CI.
+
+### Outbox lease recovery — prepared; local and CI acceptance pending
+
+ADR-022 adds nullable ownership/expiry columns and a recovery index. The worker
+claims due PENDING and expired/legacy LEASED rows using FOR UPDATE SKIP LOCKED,
+sets a fresh token and bounded holding period, and increments attempts on each
+claim. Completion, retry and dead-letter updates require the same live token.
+Renew before dispatching each batch row; never revive expired ownership. Exhausted
+eligible rows dead-letter without another dispatch. Configurable lease duration
+(default 300 seconds), runtime-role recovery/fencing tests and two real-session
+locking tests are grouped with migration and operational instructions.
+Stop old workers for the migration/code switch; mixed old/new versions are unsafe.
+Run outbox first, then rail/transactions, governance and all required checks.
+Local and CI acceptance are pending. Process-kill staging drills remain pending.
+This repairs outbox row delivery recovery, not the separate committed rail inbox /
+SUBMITTING crash window or audit serialization. Keep staging services disabled.

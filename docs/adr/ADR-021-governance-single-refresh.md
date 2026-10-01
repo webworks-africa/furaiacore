@@ -1,7 +1,7 @@
 # ADR-021: Bounded governance single refresh
 
 Date: 2026-10-01
-Status: Prepared; local and CI acceptance pending; staging pending
+Status: Accepted; locally and CI verified; staging pending
 
 ## Problem and decision
 
@@ -62,3 +62,11 @@ confirmed email subscription remain pending. No AWS calls, resources, deployment
 notifications or live-money enablement are performed by preparing this batch.
 Outbox/rail crash recovery, audit serialization, staff identity and AppConfig
 approval controls remain separate outstanding work.
+
+
+## Local and CI acceptance
+
+On 2026-10-01, local acceptance passed: focused 15 tests / 96 assertions;
+governance 158 / 521; full suite 403 / 2,366, no skips. Pint (340 files),
+PHPStan, dependency audit and diff checks passed. The user confirmed green CI.
+This supersedes the preparation acceptance status; staging remains pending.

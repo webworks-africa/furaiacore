@@ -99,7 +99,10 @@ final class DomainServiceProvider extends ServiceProvider
 
         // Outbox pipeline
         $this->app->singleton(OutboxConsumer::class, DispatchingOutboxConsumer::class);
-        $this->app->singleton(OutboxWorker::class, PostgresOutboxWorker::class);
+        $this->app->singleton(OutboxWorker::class, fn ($app) => new PostgresOutboxWorker(
+            consumer: $app->make(OutboxConsumer::class),
+            leaseSeconds: (int) config('outbox.lease_seconds', 300),
+        ));
 
         // Staff authorization and maker-checker, bound before the
         // services that consume them.

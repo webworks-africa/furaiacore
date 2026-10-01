@@ -19,6 +19,8 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property int $attempts
  * @property Carbon $available_at
+ * @property string|null $lease_token
+ * @property Carbon|null $lease_expires_at
  * @property Carbon|null $published_at
  * @property Carbon $created_at
  */
@@ -41,6 +43,8 @@ class OutboxEvent extends Model
         'attempts',
         'available_at',
         'published_at',
+        'lease_token',
+        'lease_expires_at',
     ];
 
     /**
@@ -54,6 +58,7 @@ class OutboxEvent extends Model
             'attempts' => 'integer',
             'available_at' => 'datetime',
             'published_at' => 'datetime',
+            'lease_expires_at' => 'datetime',
             'created_at' => 'datetime',
         ];
     }

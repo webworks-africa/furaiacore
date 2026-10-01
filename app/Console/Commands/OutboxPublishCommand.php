@@ -10,11 +10,11 @@ use Illuminate\Console\Command;
 final class OutboxPublishCommand extends Command
 {
     protected $signature = 'furaia:outbox-publish
-        {--batch=50 : Number of pending events to lease per run}
+        {--batch=50 : Maximum eligible events to inspect per run}
         {--max-attempts=8 : Attempts before dead-letter}
         {--loop : Keep running until Ctrl+C}';
 
-    protected $description = 'Lease and dispatch pending outbox events to the configured consumer.';
+    protected $description = 'Recover expired leases and dispatch eligible outbox events.';
 
     public function handle(OutboxWorker $worker): int
     {

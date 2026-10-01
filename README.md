@@ -412,5 +412,21 @@ are released using their ownership token. Use the supervised command without
 session across processes. Never schedule repeated one-shot calls as a substitute
 for the supervisor or bypass upstream polling advice. Run
 `php vendor/bin/phpunit --fail-on-skipped --filter 'GovernanceRefreshOnceTest|GovernanceRefresherRedisTest'`
-first, then governance and full checks. This batch is prepared; local/CI and
-staging acceptance remain pending. Reader freshness remains 90 seconds.
+first, then governance and full checks. Local acceptance passed (403 tests /
+2,366 assertions, no skips); CI passed, confirmed 2026-10-01. Staging acceptance
+remains pending. Reader freshness remains 90 seconds.
+
+
+### Outbox lease recovery preparation
+
+ADR-022 introduces expiring ownership tokens and recovers expired or legacy
+LEASED rows. Claiming uses PostgreSQL SKIP LOCKED; stale workers cannot acknowledge,
+retry or dead-letter a replacement holder's event. OUTBOX_LEASE_SECONDS defaults
+to 300; consumer calls must be bounded below that duration. Delivery remains
+at least once and consumer deduplication is required. Stop old workers before
+migrating and switching code; do not run mixed versions. The new columns remain
+nullable so existing rows can be migrated and legacy leases recovered.
+Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Outbox` first.
+See docs/runbooks/outbox-lease-recovery.md for migration and acceptance order.
+Local/CI and staging acceptance are pending. Rail's committed inbox/SUBMITTING
+crash window remains separate; this batch does not certify rail crash safety.
