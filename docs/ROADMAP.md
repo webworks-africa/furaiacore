@@ -247,15 +247,17 @@ CI on 2026-10-01. Staging verification remains pending. Governed KYC, recovery,
 audit serialization and remaining C4 controls still block operational activation.
 
 
-### Runtime-role governed KYC — prepared, local and CI verification pending
+### Runtime-role governed KYC — locally and CI verified
 
 ADR-016 adds only column UPDATE on customers.kyc_lock_version and
 customers.kyc_evidence_sha256, retaining the existing state/risk/version grants.
 No migration or application behavior change. Fifteen mandatory PostgreSQL tests
 exercise proposal, approval and execution as furaia_app, including frozen-field
 checks, replay, disabled money writes, rollback and denied identity/scope changes.
-Run Identity/Staff tests, onboarding regressions, Pint, PHPStan, full suite and
-both CI jobs before accepting. Preparation cannot run PostgreSQL workflows.
+Local acceptance passed: Identity/Staff/onboarding 80 tests / 466 assertions;
+full suite 340 tests / 1,587 assertions, no skips; Pint (334 files), PHPStan,
+audit and diff checks passed. The user confirmed green CI on 2026-10-01.
+Staging verification remains pending.
 
 Inspection also found MakerCheckerExecutor does not reauthorize the executing
 StaffPrincipal: it validates approved case/payload but does not check the current
@@ -263,3 +265,23 @@ staff grant/status/scope. No KYC HTTP execute endpoint was found. Execution-time
 authorization remains a separate repair before staff endpoints or activation;
 this batch does not claim to enforce that boundary. Recovery, audit serialization,
 Cognito, AppConfig controls and staging operational evidence remain pending.
+
+
+### Maker-checker execution authorization — prepared, local and CI pending
+
+ADR-017 adds current staff authorization before effects, retries and terminal
+replay. Reuses scoped APPROVE for KYC/adjustments and RESOLVE for reconciliation;
+no new permissions. The proposer cannot execute; the checker may. Unknown case
+kind/resource pairs fail closed. Seventeen mandatory runtime-role test cases
+cover supported cases and permission/status/scope changes, denied-key reuse,
+separation and unchanged BLOCKED/terminal records after denial. Existing real
+adjustment replay also checks disabled money writes. Run focused staff tests,
+KYC/adjustment/reconciliation/governance regressions and complete batch checks.
+The authorization gap documented in ADR-016 is repaired in code but is not
+accepted until local and CI evidence passes; external staff identity remains pending.
+
+Inspection additionally found ExecuteAdjustment performs direct journals reference
+UPDATE after posting, denied under furaia_app. Repair PT-15 reference insertion
+and verify its full runtime workflow in a separate related batch before activation.
+This batch does not resolve that defect or revocation races after an authorization
+read. Recovery, audit serialization, Cognito/AppConfig and staging exercises remain.

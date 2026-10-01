@@ -7,8 +7,12 @@ namespace Domain\Staff\Services;
 use Domain\Audit\Contracts\AuditSink;
 use Domain\Governance\Exceptions\MoneyWritesDisabledException;
 use Domain\Governance\Exceptions\MoneyWritesGateUnavailableException;
+use Domain\Staff\Contracts\StaffAuthorizationService;
+use Domain\Staff\DTO\ResourceRef;
+use Domain\Staff\DTO\SeparationContext;
 use Domain\Staff\Enums\MakerCheckerExecutionState;
 use Domain\Staff\Enums\MakerCheckerState;
+use Domain\Staff\Enums\StaffAction;
 use Domain\Staff\Exceptions\CaseStateConflictException;
 use Domain\Staff\Models\MakerCheckerCase;
 use Domain\Staff\Models\MakerCheckerExecution;
@@ -25,6 +29,8 @@ use Symfony\Component\Uid\Uuid;
  *  - The idempotency key is unique per case. Repeating the same key
  *    returns the previous execution; a new key creates a new attempt.
  *  - Execution state is tracked separately from case state.
+ *  - Current staff status, scoped permission and proposer separation are
+ *    checked before effects and terminal replay. Unsupported cases fail closed.
  *
  * Effect failures fall into three categories:
  *
@@ -50,6 +56,7 @@ final class MakerCheckerExecutor
 {
     public function __construct(
         private readonly AuditSink $audit,
+        private readonly StaffAuthorizationService $authorization,
     ) {}
 
     /**
@@ -83,6 +90,10 @@ final class MakerCheckerExecutor
                 throw CaseStateConflictException::payloadChanged();
             }
 
+            // Recheck current authority before running effects or returning a replay.
+            // The checker may execute; the proposer may not.
+            $this->authorizeExecution($principal, $case);
+
             $existing = MakerCheckerExecution::query()
                 ->where('case_id', $case->id)
                 ->where('idempotency_key', $idempotencyKey)
@@ -115,6 +126,35 @@ final class MakerCheckerExecutor
 
             return $this->runEffect($principal, $case, $execution, $effect, true);
         });
+    }
+
+    private function authorizeExecution(StaffPrincipal $principal, MakerCheckerCase $case): void
+    {
+        $action = match ([$case->kind, $case->resource_kind]) {
+            ['KYC_TRANSITION', 'kyc_transition'],
+            ['MANUAL_ADJUSTMENT', 'adjustment_template'],
+            ['ADJUSTMENT', 'adjustment'] => StaffAction::APPROVE,
+            ['RECONCILIATION_EXCEPTION_RESOLUTION', 'reconciliation_exception'] => StaffAction::RESOLVE,
+            default => throw new \RuntimeException('Authorization denied: UNSUPPORTED_EXECUTION_CASE'),
+        };
+
+        $decision = $this->authorization->authorize(
+            principal: $principal,
+            resource: new ResourceRef(
+                resourceKind: $case->resource_kind,
+                resourceId: $case->resource_id,
+                tenantId: $case->tenant_id,
+                legalEntityId: $case->legal_entity_id,
+            ),
+            action: $action,
+            // Approval and execution may share the checker. A third person is
+            // not required; passing decided_by as a prior actor would forbid it.
+            separation: new SeparationContext(proposerId: $case->proposed_by),
+        );
+
+        if (! $decision->allowed) {
+            throw new \RuntimeException('Authorization denied: '.$decision->reason);
+        }
     }
 
     /**

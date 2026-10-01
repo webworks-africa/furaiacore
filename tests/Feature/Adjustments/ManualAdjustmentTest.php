@@ -12,6 +12,7 @@ use Database\Seeders\StaffRoleSeeder;
 use Domain\Adjustments\Models\AdjustmentTemplate;
 use Domain\Adjustments\Services\ExecuteAdjustmentCase;
 use Domain\Adjustments\Services\ProposeAdjustment;
+use Domain\Governance\Contracts\FlagSource;
 use Domain\Identity\Models\LegalEntity;
 use Domain\Ledger\Models\Journal;
 use Domain\Staff\Enums\MakerCheckerExecutionState;
@@ -24,6 +25,7 @@ use Domain\Staff\ValueObjects\StaffPrincipal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
+use Tests\Support\FakeFlagSource;
 use Tests\TestCase;
 
 final class ManualAdjustmentTest extends TestCase
@@ -275,8 +277,12 @@ final class ManualAdjustmentTest extends TestCase
 
         $this->approve($checker, $case->id);
 
+        $flags = new FakeFlagSource;
+        $flags->setFresh(true);
+        $this->app->instance(FlagSource::class, $flags);
         $service = app(ExecuteAdjustmentCase::class);
         $first = $service->execute($this->principal($checker), $case->id, 'adj-key-1');
+        $flags->setFresh(false);
         $second = $service->execute($this->principal($checker), $case->id, 'adj-key-1');
 
         $this->assertSame($first->id, $second->id);

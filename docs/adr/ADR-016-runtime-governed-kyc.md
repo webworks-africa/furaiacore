@@ -1,7 +1,7 @@
 # ADR-016: Runtime column grants for governed KYC
 
 Date: 2026-10-01
-Status: Prepared; local PostgreSQL acceptance and CI pending
+Status: Accepted; locally and CI verified, staging pending
 
 ## Context and decision
 
@@ -75,3 +75,12 @@ focused PHPUnit invocation failed before test execution because
 AssertionSucceededSubscriber was missing/not an interface. PostgreSQL is not
 available in that environment. No passing or skipped database tests are claimed;
 Windows PHP 8.2 local results and CI remain required.
+
+
+## Acceptance evidence — 2026-10-01
+
+The user reported Identity/Staff/onboarding 80 tests / 466 assertions; full suite
+340 tests / 1,587 assertions, no skips; Pint 334 files, PHPStan, locked audit and
+diff checks passed. CI was confirmed green. This supersedes preparation status,
+while staff execution authorization and staging remain separate requirements.
+ADR-017 subsequently prepares the execution authorization repair.

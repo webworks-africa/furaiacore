@@ -115,6 +115,7 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(MakerCheckerExecutor::class, function (): MakerCheckerExecutor {
             return new MakerCheckerExecutor(
                 audit: app(AuditSink::class),
+                authorization: app(StaffAuthorizationService::class),
             );
         });
 

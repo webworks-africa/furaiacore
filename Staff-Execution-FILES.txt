@@ -1,0 +1,9 @@
+app/Domain/Staff/Services/MakerCheckerExecutor.php
+app/Providers/DomainServiceProvider.php
+tests/Feature/Staff/ExecutionAuthorizationTest.php
+tests/Feature/Adjustments/ManualAdjustmentTest.php
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-016-runtime-governed-kyc.md
+docs/adr/ADR-017-maker-checker-execution-authorization.md
+Staff-Execution-FILES.txt

@@ -329,14 +329,31 @@ SET ROLE furaia_app setup as the onboarding/hold tests. Local acceptance passed
 Staging workloads remain disabled.
 
 
-### Runtime-role governed KYC preparation
+### Runtime-role governed KYC
 
 ADR-016 adds column UPDATE on kyc_lock_version and kyc_evidence_sha256 only.
 After migrations, reapply the complete grants as the schema owner using
 `php artisan furaia:apply-grants`. Identity/scope UPDATE and customer DELETE
 remain denied. Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Identity tests/Feature/Staff`
 first, using the same disposable test database and working SET ROLE harness.
-Local acceptance and CI are pending. This repair preserves existing proposal,
+Local acceptance passed (340 tests / 1,587 assertions, no skips) and CI passed,
+confirmed 2026-10-01. This repair preserves existing proposal,
 approval and frozen-field checks; execution-time staff reauthorization is still
 missing and remains separate work before staff endpoint activation. No staging
 resources, staff credentials or real KYC integration are enabled.
+
+
+### Maker-checker execution authorization preparation
+
+ADR-017 rechecks current staff status, scoped permissions and proposer separation
+before new execution, retry or terminal replay. KYC and adjustments require the
+existing APPROVE permission; reconciliation resolutions require RESOLVE.
+The checker may execute, and the proposer cannot. Unsupported case/resource
+pairs fail closed. No new roles, permissions or migration. Authorization denial
+throws before execution changes and leaves the key reusable. Authorized terminal
+replay still succeeds while money writes are disabled.
+
+Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Staff` first; the new
+cases require real PostgreSQL and working SET ROLE furaia_app. Local and CI
+acceptance remain pending. PT-15 still has a direct journal reference UPDATE
+runtime defect, recorded separately. Staging workloads remain disabled.
