@@ -1,0 +1,11 @@
+.github/workflows/ci.yml
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-029-trusted-staff-key-publisher.md
+docs/runbooks/staff-key-publisher.md
+infrastructure/cloudformation/staging-staff-key-publisher.json
+infrastructure/lambda/staff_key_publisher.py
+infrastructure/prepare_staff_key_parameters.py
+infrastructure/tests/test_staff_key_publisher.py
+infrastructure/validate_staging.py
+Cognito-Key-Publisher-FILES.txt

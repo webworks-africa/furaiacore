@@ -1,0 +1,519 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Furaia trusted staff key publisher preparation. Schedule disabled by default; does not enable staff API access.",
+  "Parameters": {
+    "ExpectedAccountId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}",
+      "Description": "Dedicated staging account ID. Supplied only at deployment time."
+    },
+    "StaffPoolId": {
+      "Type": "String",
+      "AllowedPattern": "af-south-1_[A-Za-z0-9]+",
+      "Description": "Actual dedicated staging staff user pool ID from identity stack; no default."
+    },
+    "PublisherEnabled": {
+      "Type": "String",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Default": "false",
+      "Description": "Enable periodic publication only after explicit staging authorization."
+    },
+    "AlarmTopicName": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "[A-Za-z0-9_-]{0,256}",
+      "Description": "Optional confirmed staging SNS topic name in this account/region. No topic or subscription created."
+    }
+  },
+  "Rules": {
+    "DedicatedAccount": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ExpectedAccountId"
+              },
+              {
+                "Ref": "AWS::AccountId"
+              }
+            ]
+          },
+          "AssertDescription": "Deploy only into the supplied dedicated staging account."
+        }
+      ]
+    },
+    "CapeTown": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "af-south-1"
+            ]
+          },
+          "AssertDescription": "This staging design is for af-south-1."
+        }
+      ]
+    }
+  },
+  "Conditions": {
+    "Enabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "PublisherEnabled"
+        },
+        "true"
+      ]
+    },
+    "HasAlarmTopic": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "AlarmTopicName"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "KeyEncryption": {
+      "Type": "AWS::KMS::Key",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Description": "Dedicated staging Cognito public-key bundle encryption",
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            }
+          ]
+        }
+      }
+    },
+    "KeyBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "furaia-staff-keys-${AWS::AccountId}-${AWS::Region}"
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "BucketKeyEnabled": false,
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "aws:kms",
+                "KMSMasterKeyID": {
+                  "Fn::GetAtt": [
+                    "KeyEncryption",
+                    "Arn"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "BoundNoncurrentHistory",
+              "Status": "Enabled",
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 30
+              }
+            }
+          ]
+        }
+      }
+    },
+    "PublisherLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-staff-keys"
+        },
+        "RetentionInDays": 30
+      }
+    },
+    "PublisherRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ExactKeyPublication",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${KeyBucket.Arn}/staff/cognito-jwks.json"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:GenerateDataKey"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "KeyEncryption",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": "s3.af-south-1.amazonaws.com",
+                      "kms:EncryptionContext:aws:s3:arn": {
+                        "Fn::Sub": "${KeyBucket.Arn}/staff/cognito-jwks.json"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "${PublisherLogs.Arn}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "KeyBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "KeyBucket"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "RequireTLS",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "KeyBucket",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${KeyBucket.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              }
+            },
+            {
+              "Sid": "OnlyPublisherMayWrite",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${KeyBucket.Arn}/*"
+              },
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "PublisherRole",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "Sid": "OnlyFixedObject",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "NotResource": {
+                "Fn::Sub": "${KeyBucket.Arn}/staff/cognito-jwks.json"
+              }
+            },
+            {
+              "Sid": "RequireKMS",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${KeyBucket.Arn}/staff/cognito-jwks.json"
+              },
+              "Condition": {
+                "StringNotEquals": {
+                  "s3:x-amz-server-side-encryption": "aws:kms"
+                }
+              }
+            },
+            {
+              "Sid": "RequireDedicatedKey",
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${KeyBucket.Arn}/staff/cognito-jwks.json"
+              },
+              "Condition": {
+                "StringNotEquals": {
+                  "s3:x-amz-server-side-encryption-aws-kms-key-id": {
+                    "Fn::GetAtt": [
+                      "KeyEncryption",
+                      "Arn"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Publisher": {
+      "Type": "AWS::Lambda::Function",
+      "DependsOn": [
+        "KeyBucketPolicy",
+        "PublisherLogs"
+      ],
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-staff-keys"
+        },
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "PublisherRole",
+            "Arn"
+          ]
+        },
+        "ReservedConcurrentExecutions": 1,
+        "Timeout": 20,
+        "MemorySize": 128,
+        "Environment": {
+          "Variables": {
+            "STAFF_POOL_ID": {
+              "Ref": "StaffPoolId"
+            },
+            "KEY_BUCKET": {
+              "Ref": "KeyBucket"
+            },
+            "EXPECTED_ACCOUNT_ID": {
+              "Ref": "ExpectedAccountId"
+            },
+            "KEY_ARN": {
+              "Fn::GetAtt": [
+                "KeyEncryption",
+                "Arn"
+              ]
+            },
+            "PUBLISHER_ENABLED": {
+              "Ref": "PublisherEnabled"
+            }
+          }
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Trusted Cognito JWKS publisher. Importing this module performs no AWS calls.\"\"\"\nimport base64\nimport json\nimport os\nimport re\nimport ssl\nimport time\nimport urllib.request\n\nMAX_BYTES = 65536\nOBJECT_KEY = 'staff/cognito-jwks.json'\n\n\nclass NoRedirect(urllib.request.HTTPRedirectHandler):\n    def redirect_request(self, req, fp, code, msg, headers, newurl):\n        return None\n\n\ndef unique_object(pairs):\n    result = {}\n    for name, value in pairs:\n        if name in result:\n            raise ValueError('Duplicate JSON field')\n        result[name] = value\n    return result\n\n\ndef component(value):\n    if not isinstance(value, str) or re.fullmatch(r'[A-Za-z0-9_-]{1,1024}', value) is None:\n        raise ValueError('Invalid RSA component')\n    raw = base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))\n    if base64.urlsafe_b64encode(raw).decode().rstrip('=') != value or not raw or raw[0] == 0:\n        raise ValueError('Noncanonical RSA component')\n    return int.from_bytes(raw, 'big')\n\n\ndef validate_keys(raw):\n    if not isinstance(raw, bytes) or not raw or len(raw) > MAX_BYTES:\n        raise ValueError('Invalid response size')\n    document = json.loads(raw, object_pairs_hook=unique_object)\n    keys = document.get('keys') if isinstance(document, dict) else None\n    if not isinstance(keys, list) or not 1 <= len(keys) <= 8:\n        raise ValueError('Invalid key set')\n    output, seen = [], set()\n    for key in keys:\n        if not isinstance(key, dict) or any(field in key for field in ('d', 'p', 'q', 'dp', 'dq', 'qi', 'oth')):\n            raise ValueError('Private or invalid key')\n        kid = key.get('kid')\n        if not isinstance(kid, str) or re.fullmatch(r'[A-Za-z0-9_+=/.-]{1,128}', kid) is None or kid in seen:\n            raise ValueError('Invalid or duplicate key ID')\n        if key.get('kty') != 'RSA' or key.get('alg') != 'RS256' or key.get('use') != 'sig':\n            raise ValueError('Unsupported key')\n        modulus, exponent = component(key.get('n')), component(key.get('e'))\n        if not 2048 <= modulus.bit_length() <= 4096 or modulus % 2 == 0 or not 3 <= exponent <= 4294967295 or exponent % 2 == 0:\n            raise ValueError('Invalid RSA strength or exponent')\n        seen.add(kid)\n        output.append({field: key[field] for field in ('kid', 'kty', 'alg', 'use', 'n', 'e')})\n    return output\n\n\ndef source_url(pool_id):\n    if not isinstance(pool_id, str) or re.fullmatch(r'af-south-1_[A-Za-z0-9]+', pool_id) is None:\n        raise ValueError('Invalid pool ID')\n    return 'https://cognito-idp.af-south-1.amazonaws.com/' + pool_id + '/.well-known/jwks.json'\n\n\ndef download(url):\n    context = ssl.create_default_context()\n    context.minimum_version = ssl.TLSVersion.TLSv1_2\n    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(), urllib.request.HTTPSHandler(context=context))\n    request = urllib.request.Request(url, headers={'Accept': 'application/json', 'Cache-Control': 'no-cache'})\n    with opener.open(request, timeout=5) as response:\n        if response.status != 200 or response.headers.get('Content-Encoding', 'identity') != 'identity':\n            raise ValueError('Invalid HTTPS response')\n        return response.read(MAX_BYTES + 1)\n\n\ndef publish(pool_id, bucket, owner, key_arn, client, fetch=download, clock=time.time):\n    url = source_url(pool_id)\n    if re.fullmatch(r'[a-z0-9][a-z0-9-]{1,61}[a-z0-9]', bucket) is None or re.fullmatch(r'[0-9]{12}', owner) is None:\n        raise ValueError('Invalid destination')\n    if re.fullmatch(r'arn:aws:kms:af-south-1:' + owner + r':key/[0-9a-f-]{36}', key_arn) is None:\n        raise ValueError('Invalid encryption key')\n    fetched_at = int(clock())  # Conservative start-of-fetch time; never reuse old data.\n    if fetched_at < 0:\n        raise ValueError('Invalid publication time')\n    keys = validate_keys(fetch(url))\n    raw = json.dumps({'issuer': url.removesuffix('/.well-known/jwks.json'), 'fetched_at': fetched_at, 'keys': keys}, separators=(',', ':')).encode()\n    if len(raw) > MAX_BYTES:\n        raise ValueError('Bundle too large')\n    client.put_object(Bucket=bucket, Key=OBJECT_KEY, ExpectedBucketOwner=owner, Body=raw,\n                      ContentType='application/json', CacheControl='no-store',\n                      ServerSideEncryption='aws:kms', SSEKMSKeyId=key_arn, BucketKeyEnabled=False)\n    return fetched_at\n\n\ndef metric(success):\n    print(json.dumps({'_aws': {'Timestamp': int(time.time() * 1000), 'CloudWatchMetrics': [{\n        'Namespace': 'Furaia/StaffKeys', 'Dimensions': [['FunctionName']],\n        'Metrics': [{'Name': 'PublicationSuccess', 'Unit': 'Count'}]}]},\n        'FunctionName': os.environ['AWS_LAMBDA_FUNCTION_NAME'], 'PublicationSuccess': int(success)}))\n\n\ndef handler(event, context):\n    if os.environ.get('PUBLISHER_ENABLED') != 'true':\n        return {'published': False, 'disabled': True}\n    # Event contents never select source/destination or reach logs.\n    try:\n        import boto3\n        from botocore.config import Config\n        client = boto3.client('s3', region_name='af-south-1', config=Config(\n            connect_timeout=2, read_timeout=5, retries={'total_max_attempts': 1}))\n        publish(os.environ['STAFF_POOL_ID'], os.environ['KEY_BUCKET'], os.environ['EXPECTED_ACCOUNT_ID'], os.environ['KEY_ARN'], client)\n    except Exception:\n        metric(False)\n        raise RuntimeError('Trusted staff key publication failed') from None\n    metric(True)\n    return {'published': True}\n"
+        }
+      }
+    },
+    "PublisherInvokeSettings": {
+      "Type": "AWS::Lambda::EventInvokeConfig",
+      "Properties": {
+        "FunctionName": {
+          "Ref": "Publisher"
+        },
+        "Qualifier": "$LATEST",
+        "MaximumEventAgeInSeconds": 60,
+        "MaximumRetryAttempts": 0
+      }
+    },
+    "PublicationSchedule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "ScheduleExpression": "rate(2 minutes)",
+        "State": {
+          "Fn::If": [
+            "Enabled",
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "Targets": [
+          {
+            "Id": "TrustedStaffKeys",
+            "Arn": {
+              "Fn::GetAtt": [
+                "Publisher",
+                "Arn"
+              ]
+            },
+            "RetryPolicy": {
+              "MaximumRetryAttempts": 0,
+              "MaximumEventAgeInSeconds": 60
+            }
+          }
+        ]
+      }
+    },
+    "SchedulePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "Publisher"
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "PublicationSchedule",
+            "Arn"
+          ]
+        },
+        "SourceAccount": {
+          "Ref": "ExpectedAccountId"
+        }
+      }
+    },
+    "PublicationUnavailable": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmDescription": "No successful fresh staff-key publication across three 2-minute periods. No operational claim without delivery evidence.",
+        "Namespace": "Furaia/StaffKeys",
+        "MetricName": "PublicationSuccess",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "Publisher"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 120,
+        "EvaluationPeriods": 3,
+        "DatapointsToAlarm": 3,
+        "Threshold": 1,
+        "ComparisonOperator": "LessThanThreshold",
+        "TreatMissingData": "breaching",
+        "ActionsEnabled": {
+          "Fn::If": [
+            "Enabled",
+            true,
+            false
+          ]
+        },
+        "AlarmActions": {
+          "Fn::If": [
+            "HasAlarmTopic",
+            [
+              {
+                "Fn::Sub": "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:${AlarmTopicName}"
+              }
+            ],
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "KeyBucketName": {
+      "Value": {
+        "Ref": "KeyBucket"
+      }
+    },
+    "KeyObjectArn": {
+      "Value": {
+        "Fn::Sub": "${KeyBucket.Arn}/staff/cognito-jwks.json"
+      }
+    },
+    "KeyEncryptionArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "KeyEncryption",
+          "Arn"
+        ]
+      }
+    },
+    "PublisherFunctionName": {
+      "Value": {
+        "Ref": "Publisher"
+      }
+    },
+    "StaffIssuer": {
+      "Value": {
+        "Fn::Sub": "https://cognito-idp.af-south-1.amazonaws.com/${StaffPoolId}"
+      }
+    },
+    "DistributionStatus": {
+      "Value": "Publisher preparation only. ECS receiver IAM/mounts/endpoint policy and supervision remain pending."
+    }
+  }
+}

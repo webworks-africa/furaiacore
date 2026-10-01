@@ -522,3 +522,14 @@ bundle without changing its publisher timestamp. HTTP activation stays disabled.
 Publisher/bucket/IAM/volume/supervision preparation follows separately; this is
 not operational key distribution. See [ADR-028](docs/adr/ADR-028-trusted-cognito-key-receiver.md)
 and [acceptance instructions](docs/runbooks/staff-cognito-key-receiver.md).
+
+
+### Prepared staff-key publisher (C4.2b3b1)
+
+The new `infrastructure/cloudformation/staging-staff-key-publisher.json` defines
+an account/region-guarded private encrypted versioned bucket and trusted HTTPS
+publisher. Scheduling and the handler are disabled by default; no resources are
+created by offline validation. Receiver ECS roles/mounts/supervision and the exact
+S3 gateway allowance remain pending. See
+[ADR-029](docs/adr/ADR-029-trusted-staff-key-publisher.md) and the
+[publisher runbook](docs/runbooks/staff-key-publisher.md).

@@ -524,7 +524,7 @@ no skips; PHPStan, audit and diff checks passed; offline infrastructure lint,
 24 contracts and CA hash passed after installing repository Python dependencies.
 The user confirmed green CI. Actual AWS session/revocation evidence remains pending.
 
-### C4.2b3a trusted key receiver — prepared; acceptance pending
+### C4.2b3a trusted key receiver — locally and CI verified
 
 ADR-028 prepares an ECS-credential-only, af-south-1 S3 receiver pinned to the
 configured bucket owner and fixed key. The bounded one-shot command requires an
@@ -542,3 +542,25 @@ schedule is assumed present. HTTP activation remains disabled; key freshness
 stays at most 3,600 seconds and governance freshness stays 90 seconds. Private
 Cognito session-check connectivity, PKCE/state/nonce reviewer access, actual
 rotation/outage/recovery evidence and operational deployment remain pending.
+
+
+C4.2b3a acceptance passed on 2026-10-01: full suite 526 / 3,409, no skips;
+offline infrastructure 24 contracts, template lint and CA hash; audit/diff checks.
+The user confirmed all checks and green CI. Receiver infrastructure remains pending.
+
+### C4.2b3b1 trusted key publisher — prepared; acceptance pending
+
+ADR-029 defines a new dedicated versioned KMS-encrypted staff-key bucket and
+single-concurrency Lambda publisher, guarded to the deployment-supplied staging
+account and af-south-1. Public Cognito HTTPS fetching is fixed to the supplied
+staff pool; no redirects, proxy, event-selected URLs or cached bundle fallback.
+Bounded key validation precedes exact-object encrypted writes. Workload credentials,
+least-privilege IAM, disabled schedule/handler defaults and missing-success alarm
+preparation are included. No AWS resources, users or notifications are created now.
+
+C4.2b3b2 must wire task-local receiver supervision, health, read-only API sharing,
+exact S3/KMS reader rights and the gateway policy. Inspection confirms the existing
+S3 endpoint policy permits only ECR layer downloads; routing alone does not permit
+staff-key object reads. Private Cognito session-check connectivity and complete
+HTTP/PKCE reviewer integration remain separate. Publisher/receiver staging evidence,
+SNS confirmed delivery, C3.1/C3.2 operational acceptance and live-money gates remain.
