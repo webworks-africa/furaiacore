@@ -48,9 +48,11 @@ supervisor. It:
   the rotating session token survives across refresh cycles.
 - Calls `AppConfigFlagSource::refresh()` on the interval the upstream
   advises, or on the configured minimum, whichever is larger.
-- Renews the lease on a timer that runs independently of the upstream
-  call, so a slow AppConfig response does not let the lease expire
-  while a request is in flight.
+- Renews the lease before the synchronous upstream call and between sleep
+  chunks. There is no independent renewal timer during that call. Startup
+  validation requires a lease TTL above the configured worst-case refresh
+  duration plus safety margin; atomic publication rejects a lost lease.
+  Timeout bounds and takeover still require staging evidence.
 - Publishes the validated snapshot to the shared store, atomically
   guarded by the lease token.
 - On lease loss: stops polling and publishing as the active
@@ -346,3 +348,11 @@ Status: implementation prepared; acceptance tests and CI pending. The user
 verified the preceding baseline locally on 2026-09-30: 244 tests, 767
 assertions, no skips; Pint and PHPStan passed. This evidence does not establish
 staging verification, operational completion, or live-money readiness.
+
+
+## Single refresh correction (ADR-021)
+
+--once now uses a bounded single attempt rather than supplying an immediately
+true stop callback. It publishes once or returns failure, without waiting on a
+contended lease or sleeping for polling/backoff. The long-lived loop is unchanged.
+No claim of staging completion follows from this repair.

@@ -39,8 +39,8 @@ use Throwable;
  * lease semantics are exercised even in --once mode.
  *
  * Exit codes:
- *   0  graceful shutdown or --once completed
- *   1  the refresher threw an unexpected exception
+ *   0  graceful shutdown or --once published
+ *   1  configuration, lease, refresh or publication failed
  */
 final class GovernanceRefreshFlagCommand extends Command
 {
@@ -52,6 +52,7 @@ final class GovernanceRefreshFlagCommand extends Command
 
     public function handle(GovernanceRefresher $refresher): int
     {
+        $this->stopRequested = false;
         $once = (bool) $this->option('once');
 
         if (! $once) {
@@ -66,9 +67,11 @@ final class GovernanceRefreshFlagCommand extends Command
         $this->info('Governance refresher starting.');
 
         try {
-            $refresher->run(
-                shouldStop: fn (): bool => $once || $this->stopRequested,
-            );
+            if ($once) {
+                $refresher->runOnce();
+            } else {
+                $refresher->run(shouldStop: fn (): bool => $this->stopRequested);
+            }
         } catch (Throwable $e) {
             $this->error('Governance refresher exited with an exception: '.$e->getMessage());
 

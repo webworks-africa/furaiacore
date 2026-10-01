@@ -1,0 +1,12 @@
+app/Console/Commands/GovernanceRefreshFlagCommand.php
+app/Infrastructure/Governance/GovernanceRefresher.php
+app/Domain/Governance/Contracts/FlagSnapshotStore.php
+tests/Feature/Governance/GovernanceRefreshOnceTest.php
+tests/Feature/Governance/GovernanceRefresherRedisTest.php
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-009-governance-refresher-and-shared-snapshot.md
+docs/adr/ADR-020-reconciliation-resolution-scope.md
+docs/adr/ADR-021-governance-single-refresh.md
+docs/runbooks/staging-foundation.md
+Governance-Once-FILES.txt

@@ -1,7 +1,7 @@
 # ADR-020: Bind resolution scope to the stored operation
 
 Date: 2026-10-01
-Status: Prepared; local PostgreSQL and CI acceptance pending
+Status: Accepted; locally and CI verified; staging pending
 
 ## Context and decision
 
@@ -105,3 +105,12 @@ reconciliation PHPUnit failed before tests ran with the existing
 AssertionSucceededSubscriber bootstrap error. PostgreSQL is unavailable there.
 No passing or skipped database tests are claimed; Windows PHP 8.2 PostgreSQL
 results and both CI jobs remain required acceptance evidence.
+
+
+## Acceptance evidence
+
+On 2026-10-01, local PostgreSQL acceptance passed: reconciliation 30 tests /
+227 assertions; staff/identity/adjustment/governance regressions 258 / 1,309;
+full suite 392 / 2,277, no skips. Pint (339 files), PHPStan, dependency audit
+and diff checks passed. The user confirmed green CI on 2026-10-01.
+Staging verification and the operational limits above remain outstanding.

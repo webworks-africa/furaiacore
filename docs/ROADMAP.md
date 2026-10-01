@@ -333,7 +333,7 @@ capabilities. Recovery, audit serialization, refresher --once, staff identity,
 AppConfig controls and staging evidence remain outstanding.
 
 
-### Reconciliation resolution scope binding — prepared, local and CI pending
+### Reconciliation resolution scope binding — locally and CI verified
 
 ADR-020 derives resolution scope from the linked stored operation, freezes its
 ID/tenant/legal entity and validates it before proposal, execution and terminal
@@ -352,3 +352,23 @@ remain trusted internal capabilities; this is not SQL row-level isolation.
 Run reconciliation first, staff/identity/adjustment/governance regressions, then
 full checks and both CI jobs. Recovery, audit serialization, refresher --once,
 Cognito/AppConfig controls and staging outage/SNS evidence remain pending.
+
+
+Reconciliation scope acceptance passed on 2026-10-01: focused 30 tests / 227
+assertions; regressions 258 / 1,309; full suite 392 / 2,277, no skips. Pint
+(339 files), PHPStan, audit and diff checks passed; the user confirmed green CI.
+
+### Governance single refresh — prepared; local and CI acceptance pending
+
+ADR-021 repairs governance:refresh-flag --once, whose stop callback previously
+prevented lease acquisition and all refresh work while returning success.
+One lease acquisition, renewal, refresh and guarded publication are attempted;
+no lease wait, polling sleep, reacquisition or refresher retry. Exit 0 requires
+publication (including a valid false flag); configuration, lease, upstream,
+unavailable-data or publication failure returns 1. Release uses only the acquired
+token in finally, preserving a takeover holder. The supervised loop remains
+unchanged. Renewal documentation now describes the actual synchronous behavior.
+Eight command cases and three real Redis integration cases are added; mandatory
+CI Redis and --fail-on-skipped remain. Full local/CI acceptance is required.
+The 90-second reader bound is unchanged. This does not complete staging drills,
+SNS delivery, Cognito/AppConfig approval, outbox/rail recovery or audit serialization.

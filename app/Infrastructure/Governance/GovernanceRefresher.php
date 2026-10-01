@@ -37,8 +37,9 @@ use Throwable;
  *      refresh duration, or if the configured minimum poll interval
  *      is not positive.
  *   2. Call the upstream AppConfig source on the advised interval.
- *   3. Renew the lease on a timer that runs independently of the
- *      upstream call.
+ *   3. Renew the lease before upstream calls and between sleep chunks.
+ *      The synchronous upstream call is bounded by configured timeouts;
+ *      publication checks lease ownership atomically after it returns.
  *   4. Publish the snapshot atomically, guarded by the current lease
  *      token. A rejection means the holding period ended; generate a
  *      new token, reacquire, and continue. A token from a previous
@@ -117,6 +118,46 @@ final class GovernanceRefresher
             $this->log('governance.refresher.stopped', [
                 'lease_token' => $this->leaseToken,
             ]);
+        }
+    }
+
+    /**
+     * Attempt one refresh without waiting for a lease or polling interval.
+     * A successful return means the guarded publication succeeded.
+     */
+    public function runOnce(): void
+    {
+        $this->validateConfigurationAtStartup();
+        $token = Uuid::v7()->toRfc4122();
+
+        if (! $this->store->acquireLease($token, $this->leaseTtlSeconds)) {
+            throw new \RuntimeException('Governance publication lease is unavailable.');
+        }
+
+        try {
+            if (! $this->store->renewLease($token, $this->leaseTtlSeconds)) {
+                throw new \RuntimeException('Governance publication lease was lost before refresh.');
+            }
+
+            $snapshot = $this->source->refresh();
+
+            if (! $snapshot->available) {
+                throw new \RuntimeException('Governance refresh returned unavailable data.');
+            }
+
+            $this->warnIfTimestampIsInTheFuture($snapshot);
+
+            if (! $this->store->put($snapshot, $token)) {
+                throw new \RuntimeException('Governance snapshot publication was rejected.');
+            }
+
+            $this->log('governance.refresher.published', [
+                'value' => $snapshot->value,
+                'available' => $snapshot->available,
+                'refreshed_at' => $snapshot->refreshedAt->format(DATE_ATOM),
+            ]);
+        } finally {
+            $this->store->releaseLease($token);
         }
     }
 

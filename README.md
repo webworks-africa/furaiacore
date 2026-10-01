@@ -386,15 +386,31 @@ supplied-scope authorization alone does not prove tenant isolation for exception
 Staff endpoints and staging activation remain pending.
 
 
-### Reconciliation resolution scope preparation
+### Reconciliation resolution scope
 
 ADR-020 derives scope from the exception's linked operation and freezes it into
 the proposed payload. Proposal rejects caller scope mismatch; resolution execution
 and replay recheck exception/case/operation scope before claiming an execution.
 Unlinked or inconsistent exceptions fail closed. No migration or new grants.
 Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Reconciliation`
-first. Local and CI acceptance are pending; tests use real PostgreSQL SET ROLE.
+first. Local acceptance passed (392 tests / 2,277 assertions, no skips);
+CI passed, confirmed 2026-10-01. Tests use real PostgreSQL SET ROLE.
 Existing unbound approved payloads are rejected, not rewritten. Repropose eligible
 OPEN exceptions with a reliable operation link and obtain fresh approval.
 Orphan/amended-file exceptions require a separate trusted assignment workflow.
 Staging workloads remain disabled.
+
+
+### Governance single refresh
+
+`php artisan governance:refresh-flag --once` attempts exactly one leased refresh
+and exits 0 only after the guarded snapshot publication succeeds. A valid false
+flag is a successful refresh. Busy/lost lease, unavailable data, upstream failure
+or publication rejection exits 1 without waiting or retrying. Acquired leases
+are released using their ownership token. Use the supervised command without
+--once for normal operation; one-shot invocations do not keep an AppConfig
+session across processes. Never schedule repeated one-shot calls as a substitute
+for the supervisor or bypass upstream polling advice. Run
+`php vendor/bin/phpunit --fail-on-skipped --filter 'GovernanceRefreshOnceTest|GovernanceRefresherRedisTest'`
+first, then governance and full checks. This batch is prepared; local/CI and
+staging acceptance remain pending. Reader freshness remains 90 seconds.

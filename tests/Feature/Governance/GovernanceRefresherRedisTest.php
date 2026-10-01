@@ -82,6 +82,66 @@ final class GovernanceRefresherRedisTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_single_refresh_publishes_to_real_redis_and_releases_lease(): void
+    {
+        $source = new FakeRedisRefresherSource;
+        $snapshot = new FlagSnapshot($this->flagKey, false, new \DateTimeImmutable('now'), true);
+        $source->queueSnapshot($snapshot);
+        $store = $this->store();
+        $this->makeRefresher($source, $store)->runOnce();
+
+        $this->assertSame(1, $source->refreshCount);
+        $actual = $store->current($this->flagKey);
+        $this->assertTrue($actual->available);
+        $this->assertFalse($actual->value);
+        $this->assertSame($snapshot->refreshedAt->getTimestamp(), $actual->refreshedAt->getTimestamp());
+        $this->assertSame(0, (int) $this->redis->command('exists', [$this->leaseKey]));
+    }
+
+    public function test_single_refresh_cannot_displace_an_existing_real_redis_holder(): void
+    {
+        $source = new FakeRedisRefresherSource;
+        $store = $this->store();
+        $this->assertTrue($store->acquireLease('other-holder', 90));
+        try {
+            $this->makeRefresher($source, $store)->runOnce();
+            $this->fail('A held lease must fail the single refresh.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Governance publication lease is unavailable.', $e->getMessage());
+        }
+        $this->assertSame(0, $source->refreshCount);
+        $this->assertSame('other-holder', $this->redis->command('get', [$this->leaseKey]));
+        $this->assertFalse($store->current($this->flagKey)->available);
+    }
+
+    public function test_single_refresh_rejection_preserves_takeover_lease_and_previous_snapshot(): void
+    {
+        $source = new FakeRedisRefresherSource;
+        $store = $this->store();
+        $old = new FlagSnapshot($this->flagKey, false, new \DateTimeImmutable('-100 seconds'), true);
+        $this->assertTrue($store->acquireLease('seed-holder', 90));
+        $this->assertTrue($store->put($old, 'seed-holder'));
+        $store->releaseLease('seed-holder');
+        $source->queueSnapshot(new FlagSnapshot($this->flagKey, true, new \DateTimeImmutable('now'), true));
+        $source->setTakeoverCallableOnce(function () use ($store): void {
+            // Model loss during the upstream call without sleeping or weakening TTL checks.
+            $this->redis->command('del', [$this->leaseKey]);
+            $this->assertTrue($store->acquireLease('takeover-holder', 90));
+        });
+        try {
+            $this->makeRefresher($source, $store)->runOnce();
+            $this->fail('Publication under the old token must fail.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Governance snapshot publication was rejected.', $e->getMessage());
+        }
+        $this->assertSame(1, $source->refreshCount);
+        $this->assertSame('takeover-holder', $this->redis->command('get', [$this->leaseKey]));
+        $actual = $store->current($this->flagKey);
+        $this->assertFalse($actual->value);
+        $this->assertSame($old->refreshedAt->getTimestamp(), $actual->refreshedAt->getTimestamp());
+        $this->assertFalse($actual->isWithinMaxAge(new \DateTimeImmutable('now'), 90));
+    }
+
     private function store(): RedisFlagSnapshotStore
     {
         $connection = $this->redis;

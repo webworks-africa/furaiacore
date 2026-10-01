@@ -132,7 +132,11 @@ immutable application audit chain. No deployed recovery/RPO/RTO claim is made.
 Outstanding crash-recovery defects: expired outbox leases are not reclaimed;
 rail submission can be stranded behind committed inbox state. Do not label
 the supervised worker financially crash-safe until those are repaired and
-verified in their own batch. The refresher --once bug is avoided, not repaired.
+verified in their own batch. ADR-021 prepares a bounded --once repair; local
+and CI acceptance are required before using it. --once is a diagnostic single
+attempt, not the supervised workload or proof of staging freshness/takeover.
+Do not schedule repeated one-shot invocations to replace session-preserving
+supervision. The upstream polling interval still governs the long-lived worker.
 
 ## Expected costs and budget assumptions
 

@@ -47,8 +47,9 @@ use Domain\Governance\DTO\FlagSnapshot;
  *   renewLease()    Extends the TTL of the current lease, but only if
  *                   the lease value still equals $leaseToken. Returns
  *                   true on success, false if the lease has been lost
- *                   or taken over. Renewal must succeed independently
- *                   of any in-flight upstream call.
+ *                   or taken over. The synchronous refresher renews
+ *                   before upstream calls and between sleep chunks;
+ *                   put() guards ownership after an in-flight call.
  *
  *   releaseLease()  Voluntarily releases the lease if still held by
  *                   $leaseToken. Used on graceful shutdown. Best
