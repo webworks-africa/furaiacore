@@ -1,7 +1,7 @@
 # ADR-025: Dedicated staging staff identity foundation
 
 Date: 2026-10-01
-Status: Prepared; local/CI acceptance and staging verification pending
+Status: Locally and CI verified; staging verification pending
 
 ## Context and scope
 
@@ -124,3 +124,9 @@ audit reported no advisories. PostgreSQL/Redis integration cannot pass in this
 workspace because no database/Redis services are available; application acceptance
 must use the user environment and mandatory CI services, with no skipped tests.
 No application test pass is claimed for this batch preparation.
+
+C4.2a local acceptance passed on 2026-10-01: focused identity contracts 15 cases;
+all infrastructure 24 cases; governance 158 tests / 521 assertions; full suite
+447 / 2,997, no skips. Pint (349 files), PHPStan, audit and diff checks passed.
+The user confirmed both CI jobs green. Actual Cognito enrollment/delivery and
+staging operation remain pending; no deployment or external action occurred.

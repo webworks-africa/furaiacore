@@ -482,3 +482,21 @@ contracts. The staff application gate remains disabled until strict token
 verification, trusted JWKS delivery, subject mapping and private reviewer login
 are implemented and verified. Resource existence and template lint do not prove
 operational readiness. Two-person AppConfig controls and staging drills remain.
+
+
+## C4.2b1 Cognito identity boundary preparation
+
+Strict Cognito access-token verification and explicit issuer/subject-to-staff
+binding services are prepared. They use actual RSA/JWT verification, a bounded
+operator-controlled local key bundle, immutable subject history and read-only
+runtime binding grants. Local status and existing scoped permissions remain
+authoritative; email and Cognito groups cannot create grants.
+
+Apply the new migration as migrator and reapply runtime grants before local
+testing. Install the delivered lock file for firebase/php-jwt 7.2.1. See
+[ADR-026](docs/adr/ADR-026-cognito-token-and-subject-boundary.md) and the
+[verification runbook](docs/runbooks/staff-cognito-boundary.md) for tests and
+trusted bundle format. These internal services do not change HTTP staff
+authentication or activate staging. Actual Cognito revocation/session checks,
+trusted key distribution and private reviewer login/middleware integration
+remain required in C4.2b2. No real identity, AWS operation or deployment occurs.

@@ -1,0 +1,9 @@
+# Test-only RSA key generation. No certificates or production credentials.
+[req]
+default_bits = 2048
+default_md = sha256
+distinguished_name = test_distinguished_name
+prompt = no
+
+[test_distinguished_name]
+CN = Furaia automated tests

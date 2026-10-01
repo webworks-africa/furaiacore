@@ -52,6 +52,7 @@ use Domain\Staff\Contracts\StaffAuthorizationService;
 use Domain\Staff\Services\MakerCheckerExecutor;
 use Domain\Staff\Services\MakerCheckerService;
 use Domain\Staff\Services\PostgresStaffAuthorizationService;
+use Domain\Staff\Services\ResolveCognitoStaffIdentity;
 use Domain\Staff\Services\ResolveStaffCredential;
 use Domain\Transactions\Contracts\BalanceGateway;
 use Domain\Transactions\Contracts\IdempotencyStore;
@@ -64,6 +65,8 @@ use Infrastructure\Governance\AwsSdkAppConfigDataClient;
 use Infrastructure\Governance\GovernanceRefresher;
 use Infrastructure\Governance\RedisFlagSnapshotStore;
 use Infrastructure\Governance\SdkAppConfigDataApi;
+use Infrastructure\Staff\CognitoAccessTokenVerifier;
+use Infrastructure\Staff\TrustedCognitoKeys;
 use RuntimeException;
 
 final class DomainServiceProvider extends ServiceProvider
@@ -108,6 +111,17 @@ final class DomainServiceProvider extends ServiceProvider
         // services that consume them.
         $this->app->singleton(StaffAuthorizationService::class, PostgresStaffAuthorizationService::class);
         $this->app->singleton(ResolveStaffCredential::class);
+        $this->app->singleton(TrustedCognitoKeys::class, fn () => new TrustedCognitoKeys(
+            path: (string) config('staff_cognito.jwks_bundle_path', ''),
+            issuer: (string) config('staff_cognito.issuer', ''),
+            maxAgeSeconds: (int) config('staff_cognito.jwks_max_age_seconds', 3600),
+        ));
+        $this->app->singleton(CognitoAccessTokenVerifier::class, fn ($app) => new CognitoAccessTokenVerifier(
+            keys: $app->make(TrustedCognitoKeys::class),
+            issuer: (string) config('staff_cognito.issuer', ''),
+            clientId: (string) config('staff_cognito.client_id', ''),
+        ));
+        $this->app->singleton(ResolveCognitoStaffIdentity::class);
 
         $this->app->singleton(MakerCheckerService::class, function (): MakerCheckerService {
             return new MakerCheckerService(

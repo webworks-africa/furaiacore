@@ -76,3 +76,7 @@ GRANT EXECUTE ON FUNCTION public.initialize_customer_account_balance(uuid, uuid,
 -- Reservation transitions change only reserved_minor and hold state.
 GRANT EXECUTE ON FUNCTION public.reserve_customer_hold(uuid, uuid, uuid, text, bigint, timestamptz) TO furaia_app;
 GRANT EXECUTE ON FUNCTION public.resolve_customer_hold(uuid, text) TO furaia_app;
+
+-- External staff subject bindings are provisioned only by a reviewed operator.
+REVOKE ALL ON staff_external_identities FROM furaia_app;
+GRANT SELECT ON staff_external_identities TO furaia_app;

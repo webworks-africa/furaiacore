@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Staff;
+
+use Database\Seeders\StaffRoleSeeder;
+use Domain\Staff\Contracts\StaffAuthorizationService;
+use Domain\Staff\DTO\ResourceRef;
+use Domain\Staff\Enums\StaffAction;
+use Domain\Staff\Models\StaffGrant;
+use Domain\Staff\Models\StaffUser;
+use Domain\Staff\Services\ResolveCognitoStaffIdentity;
+use Domain\Staff\ValueObjects\StaffPrincipal;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Infrastructure\Staff\CognitoAccessTokenVerifier;
+use Infrastructure\Staff\TrustedCognitoKeys;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Uid\Uuid;
+use Tests\Support\CognitoTokenFixture;
+use Tests\TestCase;
+
+final class CognitoStaffIdentityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $path;
+
+    private StaffUser $staff;
+
+    private string $bindingId;
+
+    private string $tenant = '11111111-1111-7111-8111-111111111111';
+
+    private string $le = '22222222-2222-7222-8222-222222222222';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(StaffRoleSeeder::class);
+        $path = tempnam(sys_get_temp_dir(), 'furaia-staff-');
+        $this->assertIsString($path);
+        $this->path = $path;
+        file_put_contents($this->path, CognitoTokenFixture::shared()->bundle());
+        config([
+            'staff_cognito.issuer' => CognitoTokenFixture::ISSUER,
+            'staff_cognito.client_id' => CognitoTokenFixture::CLIENT,
+            'staff_cognito.jwks_bundle_path' => $this->path,
+        ]);
+        $this->staff = StaffUser::create([
+            'display_name' => 'Cognito test staff', 'email_ref' => 'same-email@example.test', 'status' => 'ACTIVE',
+        ]);
+        $this->bindingId = Uuid::v7()->toRfc4122();
+        DB::table('staff_external_identities')->insert([
+            'id' => $this->bindingId, 'staff_user_id' => $this->staff->id,
+            'issuer' => CognitoTokenFixture::ISSUER, 'subject' => CognitoTokenFixture::SUBJECT,
+        ]);
+        DB::unprepared((string) file_get_contents(base_path('database/grants/furaia_app.sql')));
+        $this->asRuntime(static fn (): int => 0);
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->path) && is_file($this->path)) {
+            unlink($this->path);
+        }
+        parent::tearDown();
+    }
+
+    private function asRuntime(callable $callback): mixed
+    {
+        try {
+            return DB::transaction(function () use ($callback): mixed {
+                DB::statement('SET LOCAL ROLE furaia_app');
+                $row = DB::selectOne('SELECT current_user AS role');
+                $this->assertNotNull($row);
+                $this->assertSame('furaia_app', $row->role);
+
+                return $callback();
+            });
+        } finally {
+            DB::statement('RESET ROLE');
+        }
+    }
+
+    private function resolve(?string $token = null): ?StaffPrincipal
+    {
+        return $this->asRuntime(fn (): ?StaffPrincipal => app(ResolveCognitoStaffIdentity::class)->resolve($token ?? CognitoTokenFixture::shared()->token()));
+    }
+
+    public function test_registered_services_resolve_explicit_binding_under_runtime_role(): void
+    {
+        $this->assertInstanceOf(TrustedCognitoKeys::class, app(TrustedCognitoKeys::class));
+        $this->assertInstanceOf(CognitoAccessTokenVerifier::class, app(CognitoAccessTokenVerifier::class));
+        $principal = $this->resolve();
+        $this->assertNotNull($principal);
+        $this->assertSame($this->staff->id, $principal->staffUserId);
+        $this->assertSame($this->bindingId, $principal->credentialId);
+    }
+
+    public function test_unknown_subject_cannot_auto_link_by_email_or_create_records(): void
+    {
+        $this->assertNull($this->resolve(CognitoTokenFixture::shared()->token([
+            'sub' => '44444444-4444-4444-8444-444444444444',
+            'email' => $this->staff->email_ref, 'email_verified' => true, 'cognito:groups' => ['ADMIN'],
+        ])));
+        $this->assertDatabaseCount('staff_users', 1);
+        $this->assertDatabaseCount('staff_external_identities', 1);
+        $this->assertDatabaseCount('staff_grants', 0);
+    }
+
+    public function test_current_staff_status_and_binding_revocation_are_rechecked(): void
+    {
+        $this->assertNotNull($this->resolve());
+        foreach (['SUSPENDED', 'DISABLED'] as $status) {
+            $this->staff->update(['status' => $status]);
+            $this->assertNull($this->resolve());
+        }
+        $this->staff->update(['status' => 'ACTIVE']);
+        $this->assertNotNull($this->resolve());
+        DB::table('staff_external_identities')->where('id', $this->bindingId)->update(['revoked_at' => now()]);
+        $this->assertNull($this->resolve());
+    }
+
+    public function test_valid_identity_and_admin_group_do_not_grant_permissions(): void
+    {
+        $principal = $this->resolve(CognitoTokenFixture::shared()->token(['cognito:groups' => ['ADMIN']]));
+        $this->assertNotNull($principal);
+        $decision = $this->asRuntime(fn () => app(StaffAuthorizationService::class)->authorize(
+            $principal, new ResourceRef('adjustment', null, $this->tenant, $this->le), StaffAction::PROPOSE,
+        ));
+        $this->assertFalse($decision->allowed);
+        $this->assertSame('NO_GRANT_IN_SCOPE', $decision->reason);
+    }
+
+    public function test_existing_grant_scope_and_revocation_still_control_actions(): void
+    {
+        $grant = StaffGrant::create([
+            'staff_user_id' => $this->staff->id, 'role_code' => 'OPERATIONS_REVIEWER',
+            'tenant_id' => $this->tenant, 'legal_entity_id' => $this->le, 'granted_at' => now(),
+        ]);
+        $principal = $this->resolve();
+        $this->assertNotNull($principal);
+        $resource = new ResourceRef('reconciliation_exception', null, $this->tenant, $this->le);
+        $authorization = app(StaffAuthorizationService::class);
+        $this->assertTrue($this->asRuntime(fn () => $authorization->authorize($principal, $resource, StaffAction::VIEW))->allowed);
+        $other = new ResourceRef('reconciliation_exception', null, '99999999-9999-7999-8999-999999999999', $this->le);
+        $this->assertFalse($this->asRuntime(fn () => $authorization->authorize($principal, $other, StaffAction::VIEW))->allowed);
+        $this->assertFalse($this->asRuntime(fn () => $authorization->authorize($principal, $resource, StaffAction::RESOLVE))->allowed);
+        $grant->update(['revoked_at' => now()]);
+        $this->assertFalse($this->asRuntime(fn () => $authorization->authorize($principal, $resource, StaffAction::VIEW))->allowed);
+    }
+
+    public function test_invalid_or_stale_keys_cannot_resolve_a_known_binding(): void
+    {
+        $this->assertNull($this->resolve(CognitoTokenFixture::shared()->token(['token_use' => 'id'])));
+        file_put_contents($this->path, CognitoTokenFixture::shared()->bundle(time() - 3601));
+        $this->assertNull($this->resolve());
+        file_put_contents($this->path, CognitoTokenFixture::shared()->bundle());
+        $this->assertNotNull($this->resolve());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function mutations(): iterable
+    {
+        yield 'insert' => ['insert'];
+        yield 'update' => ['update'];
+        yield 'delete' => ['delete'];
+    }
+
+    #[DataProvider('mutations')]
+    public function test_runtime_cannot_provision_rebind_revoke_or_delete(string $mutation): void
+    {
+        try {
+            $this->asRuntime(function () use ($mutation): void {
+                $query = DB::table('staff_external_identities');
+                match ($mutation) {
+                    'insert' => $query->insert(['staff_user_id' => $this->staff->id, 'issuer' => CognitoTokenFixture::ISSUER, 'subject' => '44444444-4444-4444-8444-444444444444']),
+                    'update' => $query->where('id', $this->bindingId)->update(['revoked_at' => now()]),
+                    'delete' => $query->where('id', $this->bindingId)->delete(),
+                    default => throw new \LogicException('Unknown test mutation.'),
+                };
+            });
+            $this->fail('Runtime identity mutation unexpectedly succeeded.');
+        } catch (QueryException $error) {
+            $this->assertSame('42501', $error->errorInfo[0] ?? null);
+        }
+        $this->assertNotNull($this->resolve());
+    }
+
+    public function test_binding_identity_is_immutable_and_revocation_is_final(): void
+    {
+        foreach (['issuer' => 'https://cognito-idp.af-south-1.amazonaws.com/af-south-1_OtherPool', 'subject' => '44444444-4444-4444-8444-444444444444', 'id' => Uuid::v7()->toRfc4122(), 'staff_user_id' => Uuid::v7()->toRfc4122(), 'created_at' => now()->addHour()->format('Y-m-d H:i:sP')] as $field => $value) {
+            $this->constraintFailure(fn () => DB::table('staff_external_identities')->where('id', $this->bindingId)->update([$field => $value]), '23514');
+        }
+        $this->constraintFailure(fn () => DB::table('staff_external_identities')->where('id', $this->bindingId)->delete(), '23514');
+        DB::table('staff_external_identities')->where('id', $this->bindingId)->update(['revoked_at' => now()]);
+        $this->constraintFailure(fn () => DB::table('staff_external_identities')->where('id', $this->bindingId)->update(['revoked_at' => null]), '23514');
+        $this->assertNull($this->resolve());
+    }
+
+    public function test_duplicate_binding_unknown_staff_and_invalid_issuer_are_rejected(): void
+    {
+        $row = ['staff_user_id' => $this->staff->id, 'issuer' => CognitoTokenFixture::ISSUER, 'subject' => CognitoTokenFixture::SUBJECT];
+        $this->constraintFailure(fn () => DB::table('staff_external_identities')->insert($row), '23505');
+        $this->constraintFailure(fn () => DB::table('staff_external_identities')->insert(array_replace($row, ['subject' => '44444444-4444-4444-8444-444444444444'])), '23505');
+        $this->constraintFailure(fn () => DB::table('staff_external_identities')->insert(array_replace($row, ['staff_user_id' => Uuid::v7()->toRfc4122(), 'subject' => '44444444-4444-4444-8444-444444444444'])), '23503');
+        $this->constraintFailure(fn () => DB::table('staff_external_identities')->insert(array_replace($row, ['issuer' => 'https://evil.example.test'])), '23514');
+    }
+
+    public function test_supervised_replacement_keeps_local_actor_and_old_binding_revoked(): void
+    {
+        $replacementSubject = '44444444-4444-4444-8444-444444444444';
+        DB::table('staff_external_identities')->where('id', $this->bindingId)->update(['revoked_at' => now()]);
+        $replacementId = Uuid::v7()->toRfc4122();
+        DB::table('staff_external_identities')->insert([
+            'id' => $replacementId, 'staff_user_id' => $this->staff->id,
+            'issuer' => CognitoTokenFixture::ISSUER, 'subject' => $replacementSubject,
+        ]);
+        $this->assertNull($this->resolve());
+        $replacement = $this->resolve(CognitoTokenFixture::shared()->token(['sub' => $replacementSubject]));
+        $this->assertNotNull($replacement);
+        $this->assertSame($this->staff->id, $replacement->staffUserId);
+        $this->assertSame($replacementId, $replacement->credentialId);
+        $this->assertDatabaseCount('staff_users', 1);
+        $this->assertDatabaseCount('staff_external_identities', 2);
+    }
+
+    private function constraintFailure(callable $callback, string $sqlState): void
+    {
+        try {
+            DB::transaction(fn (): mixed => $callback());
+            $this->fail('Expected database constraint failure.');
+        } catch (QueryException $error) {
+            $this->assertSame($sqlState, $error->errorInfo[0] ?? null);
+        }
+    }
+}

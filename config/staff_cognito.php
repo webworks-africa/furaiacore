@@ -1,0 +1,11 @@
+<?php
+
+declare(strict_types=1);
+
+// Preparation services only. These settings do not activate StaffAuthMiddleware.
+return [
+    'issuer' => (string) env('STAFF_COGNITO_ISSUER', ''),
+    'client_id' => (string) env('STAFF_COGNITO_CLIENT_ID', ''),
+    'jwks_bundle_path' => (string) env('STAFF_COGNITO_JWKS_BUNDLE_PATH', ''),
+    'jwks_max_age_seconds' => (int) env('STAFF_COGNITO_JWKS_MAX_AGE_SECONDS', 3600),
+];

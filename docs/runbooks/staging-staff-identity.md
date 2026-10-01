@@ -1,6 +1,6 @@
 # Dedicated staging staff identity preparation
 
-Status: C4.2a prepared; local/CI and staging acceptance pending. Nothing created,
+Status: C4.2a locally and CI verified; staging acceptance pending. Nothing created,
 deployed, invited or sent. Staff endpoints remain disabled. See ADR-025.
 
 ## Files and offline checks
@@ -138,3 +138,8 @@ on stack deletion/replacement. Track retained pools/domains/clients and their
 ownership. Any destructive cleanup or relying-party migration needs separate
 authorization, evidence preservation and a reviewed recovery plan. Do not remove
 deletion protection or retained identities to make a failed deployment look green.
+
+C4.2b1 signature and explicit subject-binding services are now prepared; see
+staff-cognito-boundary.md and ADR-026. They do not activate HTTP authentication.
+Real revocation, trusted key distribution and private reviewer client/middleware
+integration still must be implemented and verified before step 6 is complete.

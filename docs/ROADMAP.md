@@ -443,7 +443,7 @@ regressions 205 / 1,935; full suite 447 / 2,997, no skips. Pint (349 files),
 PHPStan, audit and diff checks passed; the user confirmed green CI. Staging
 contention/rollback evidence and independent historical hash verification remain.
 
-### C4.2a staff identity foundation — prepared; local and CI acceptance pending
+### C4.2a staff identity foundation — locally and CI verified
 
 ADR-025 prepares a separate guarded af-south-1 Cognito staff stack with Essentials,
 required MFA, user-verification-required passkeys, password/TOTP bootstrap,
@@ -463,3 +463,31 @@ PKCE/state/nonce reviewer client with approved private HTTPS access. Domain and
 URL availability, actual MFA/enrollment/recovery, private access, CloudTrail and
 end-to-end authorization need separately authorized staging evidence. AppConfig
 two-person approval, callback finality and C3.1/C3.2 operational drills remain.
+
+
+C4.2a acceptance passed on 2026-10-01: focused infrastructure 15 cases; all
+infrastructure 24 cases; governance 158 / 521; full suite 447 / 2,997, no skips.
+Pint (349 files), PHPStan, audit and diff checks passed. Both CI jobs green,
+confirmed by the user. No Cognito resources or staff access have been activated.
+
+### C4.2b1 Cognito signature and subject boundary — prepared; acceptance pending
+
+ADR-026 adds firebase/php-jwt 7.2.1, strict access-token signature/claim checks
+and operator-controlled local public-key bundle reading. Exact issuer/client/
+API-entry scope, RS256 and integer bounded times are required. Invalid, stale,
+future, missing or unavailable keys fail closed, without request-driven fetching.
+A migration creates immutable subject bindings with final revocation, retained
+subject uniqueness and one active binding per issuer/local staff member. Runtime
+has SELECT only. The registered resolver reads current binding and ACTIVE staff;
+email/group claims cannot create identities or business permissions. Supervised
+account replacement preserves the local staff actor and maker-checker identity.
+
+Thirty real RSA unit cases and twelve mandatory PostgreSQL runtime/constraint
+cases cover verification, rotation/freshness, explicit mapping, mutation denial
+and existing local grant scopes. Run focused tests, staff/governance regressions,
+Pint/PHPStan, full no-skip suite, infrastructure, audit and both CI jobs.
+Local and CI acceptance remain pending. HTTP middleware/routes, workload roles,
+activation flags and the 90-second governance bound are unchanged. C4.2b2 must
+add actual revocation/session checks, supervised key distribution and private
+PKCE reviewer login/HTTP integration before staff SSO can be activated. AppConfig
+dual approval, callback finality and actual staging/SNS evidence remain pending.
