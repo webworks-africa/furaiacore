@@ -132,8 +132,10 @@ immutable application audit chain. No deployed recovery/RPO/RTO claim is made.
 ADR-022 outbox expiry recovery and token fencing passed local and CI acceptance;
 process-kill staging drills remain required. Stop old workers before its
 migration/code switch; mixed versions are unsafe. ADR-023 prepares conservative
-rail SUBMITTING recovery and atomic inbox completion; its local/CI acceptance
-and provider/process-kill evidence remain pending. UNKNOWN/manual resolution,
+rail SUBMITTING recovery and atomic inbox completion, now locally and CI verified;
+independent provider/process-kill evidence remains pending. ADR-024 prepares audit
+serialization; stop old writers before its migration and code switch. Audit
+contention/deadlock and rollback drills remain required in staging. UNKNOWN/manual resolution,
 callback ordering and finality require separate work before real rail activation.
 Do not label the supervised worker financially crash-safe from these checks.
 ADR-021's bounded --once repair passed local and CI acceptance. --once is a diagnostic single

@@ -399,7 +399,7 @@ Outbox acceptance passed on 2026-10-01: full suite 418 tests / 2,531 assertions,
 no skips; governance 158 / 521; Pint (344 files), PHPStan, audit and diff checks.
 The user confirmed green CI. Staging process-kill verification remains pending.
 
-### Rail submission recovery — prepared; local and CI acceptance pending
+### Rail submission recovery — locally and CI verified
 
 ADR-023 moves new rail inbox completion into the same transaction as result,
 hold and dispatch posting. SUBMITTING retries are no longer suppressed by a
@@ -415,3 +415,24 @@ Local and CI acceptance remain pending. UNKNOWN is not automatically resubmitted
 no inquiry-to-settlement engine is added. Adapter guarantees require independent
 provider evidence before any real rail; callback ordering/finality, audit
 serialization, Cognito/AppConfig controls and staging drills remain outstanding.
+
+
+Rail recovery acceptance passed on 2026-10-01: focused 15 / 320; regressions
+83 / 1,008; governance 158 / 521; full suite 433 / 2,851, no skips. Pint
+(345 files), PHPStan, audit and diff checks passed; the user confirmed green CI.
+
+### Audit chain serialization — prepared; local and CI acceptance pending
+
+ADR-024 adds a PostgreSQL transaction advisory lock around audit head read/hash/
+INSERT, retained through the outer business transaction. A new positive, unique
+chain_position orders appends independently of wall-clock/UUID timestamps.
+Migration validates legacy topology under an exclusive table lock, deriving
+positions from hash links without rehashing or choosing a branch. Invalid
+legacy history fails closed. Unique hash/successor/genesis and predecessor FK
+constraints add structural checks. Existing hash encoding and runtime SELECT/
+INSERT-only audit grants remain unchanged. Fourteen mandatory PostgreSQL cases
+cover append/rollback/permissions/constraints, three bounded real-session races
+and four legacy migration cases. Stop old writers before migration/code switch.
+Local and CI acceptance remain pending. Historical hash canonicalization/independent
+verification, contention/deadlock staging evidence, callback finality, Cognito,
+AppConfig approval and operational drills remain separate outstanding work.

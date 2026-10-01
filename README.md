@@ -433,7 +433,7 @@ confirmed 2026-10-01. Staging acceptance remains pending. Rail's committed inbox
 crash window remains separate; this batch does not certify rail crash safety.
 
 
-### Rail submission recovery preparation
+### Rail submission recovery
 
 ADR-023 completes new rail inbox records atomically with the persisted submission
 result and local financial effects. A SUBMITTING instruction can retry despite
@@ -443,6 +443,21 @@ Unsupported or expired recovery fails closed, preserving uncertainty-protected
 holds. Responses are fenced by instruction state/version and must match the
 provider reference. Inbound collection direction is preserved. No new migration.
 Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Rail/RailSubmissionRecoveryTest.php`
-first. Local/CI acceptance and staging process-kill evidence remain pending.
+first. Local acceptance passed (433 tests / 2,851 assertions, no skips); CI
+passed, confirmed 2026-10-01. Staging process-kill evidence remains pending.
 UNKNOWN/manual provider outcome resolution and callback finality are separate;
 this does not authorize real rail activation or establish real-provider guarantees.
+
+
+### Audit chain serialization preparation
+
+ADR-024 serializes audit append with a PostgreSQL transaction advisory lock and
+orders the head by explicit chain_position rather than wall-clock timestamp.
+The migration validates legacy hash-link topology and adds positions without
+rewriting existing hashes. Forks, duplicate roots/hashes and disconnected history
+fail migration; investigate them rather than deleting or rehashing evidence.
+Runtime audit grants remain SELECT/INSERT only. Stop old writers before switching
+migration/code. Hash encoding remains unchanged; this does not add independent
+historical content verification. Run
+`php vendor/bin/phpunit --fail-on-skipped tests/Feature/Audit` first.
+See docs/runbooks/audit-chain.md. Local/CI and staging acceptance remain pending.

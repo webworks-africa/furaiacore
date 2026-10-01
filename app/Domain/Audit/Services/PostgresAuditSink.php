@@ -21,38 +21,46 @@ final class PostgresAuditSink implements AuditSink
         string $outcome,
         array $redactedMetadata,
     ): void {
-        $previous = DB::table('audit_events')
-            ->orderByDesc('occurred_at')
-            ->orderByDesc('id')
-            ->value('hash');
+        DB::transaction(function () use (
+            $eventType, $actorKind, $actorId, $resourceKind,
+            $resourceId, $requestId, $outcome, $redactedMetadata,
+        ): void {
+            // Database-scoped transaction lock also covers an empty chain. It is
+            // retained until the outer business transaction commits or rolls back.
+            DB::select('SELECT pg_advisory_xact_lock(1179992641, 1096107081)');
+            $head = DB::table('audit_events')->orderByDesc('chain_position')->first();
+            $previous = $head === null ? null : (string) $head->hash;
+            $position = $head === null ? 1 : (int) $head->chain_position + 1;
 
-        $payload = json_encode([
-            'event_type' => $eventType,
-            'actor_kind' => $actorKind,
-            'actor_id' => $actorId,
-            'resource_kind' => $resourceKind,
-            'resource_id' => $resourceId,
-            'request_id' => $requestId,
-            'outcome' => $outcome,
-            'redacted_metadata' => $redactedMetadata,
-        ], JSON_THROW_ON_ERROR);
+            $payload = json_encode([
+                'event_type' => $eventType,
+                'actor_kind' => $actorKind,
+                'actor_id' => $actorId,
+                'resource_kind' => $resourceKind,
+                'resource_id' => $resourceId,
+                'request_id' => $requestId,
+                'outcome' => $outcome,
+                'redacted_metadata' => $redactedMetadata,
+            ], JSON_THROW_ON_ERROR);
 
-        $chain = $previous === null ? $payload : $payload.'|'.$previous;
-        $hash = hash('sha256', $chain);
+            $chain = $previous === null ? $payload : $payload.'|'.$previous;
+            $hash = hash('sha256', $chain);
 
-        AuditEvent::create([
-            'id' => Uuid::v7()->toRfc4122(),
-            'event_type' => $eventType,
-            'actor_kind' => $actorKind,
-            'actor_id' => $actorId,
-            'resource_kind' => $resourceKind,
-            'resource_id' => $resourceId,
-            'request_id' => $requestId,
-            'outcome' => $outcome,
-            'redacted_metadata' => $redactedMetadata,
-            'previous_hash' => $previous,
-            'hash' => $hash,
-            'occurred_at' => now(),
-        ]);
+            AuditEvent::create([
+                'id' => Uuid::v7()->toRfc4122(),
+                'chain_position' => $position,
+                'event_type' => $eventType,
+                'actor_kind' => $actorKind,
+                'actor_id' => $actorId,
+                'resource_kind' => $resourceKind,
+                'resource_id' => $resourceId,
+                'request_id' => $requestId,
+                'outcome' => $outcome,
+                'redacted_metadata' => $redactedMetadata,
+                'previous_hash' => $previous,
+                'hash' => $hash,
+                'occurred_at' => now(),
+            ]);
+        });
     }
 }

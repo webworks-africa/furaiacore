@@ -1,7 +1,7 @@
 # ADR-023: Conservative rail submission recovery
 
 Date: 2026-10-01
-Status: Prepared; local and CI acceptance pending; staging pending
+Status: Accepted; locally and CI verified; staging pending
 
 ## Existing crash window
 
@@ -103,3 +103,12 @@ bootstrap. No PostgreSQL pass count is claimed here. Windows PHP 8.2 and both CI
 jobs remain acceptance requirements. No resources, provider/AWS sends, deployment
 or live-money enablement occurred. Audit serialization, staff identity, AppConfig
 approval and operational staging evidence remain separate outstanding work.
+
+
+## Local and CI acceptance
+
+On 2026-10-01, local acceptance passed: recovery 15 tests / 320 assertions;
+rail/outbox/transaction regressions 83 / 1,008; governance 158 / 521; full suite
+433 / 2,851, no skips. Pint (345 files), PHPStan, dependency audit and diff
+checks passed. The user confirmed green CI. Staging termination and independent
+real-provider evidence, UNKNOWN resolution and callback finality remain pending.

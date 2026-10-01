@@ -1,0 +1,13 @@
+app/Domain/Audit/Services/PostgresAuditSink.php
+app/Domain/Audit/Models/AuditEvent.php
+database/migrations/2026_10_01_000002_order_audit_chain.php
+tests/Feature/Audit/AuditChainTest.php
+tests/Feature/Audit/AuditChainLockingTest.php
+tests/Feature/Audit/AuditChainMigrationTest.php
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-023-rail-submission-recovery.md
+docs/adr/ADR-024-audit-chain-serialization.md
+docs/runbooks/staging-foundation.md
+docs/runbooks/audit-chain.md
+Audit-Chain-FILES.txt

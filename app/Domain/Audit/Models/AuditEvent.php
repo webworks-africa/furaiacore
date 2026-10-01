@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
+ * @property int $chain_position
  * @property string $id
  * @property string $event_type
  * @property string $actor_kind
@@ -31,6 +32,7 @@ class AuditEvent extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'chain_position',
         'event_type',
         'actor_kind',
         'actor_id',
@@ -50,6 +52,7 @@ class AuditEvent extends Model
     protected function casts(): array
     {
         return [
+            'chain_position' => 'integer',
             'redacted_metadata' => 'array',
             'occurred_at' => 'datetime',
         ];
