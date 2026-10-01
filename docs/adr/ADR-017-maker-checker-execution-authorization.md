@@ -1,7 +1,7 @@
 # ADR-017: Reauthorize staff before maker-checker execution
 
 Date: 2026-10-01
-Status: Prepared; local PostgreSQL and CI acceptance pending
+Status: Accepted; locally and CI verified, staging pending
 
 ## Context
 
@@ -105,3 +105,11 @@ The focused staff PHPUnit invocation failed before tests ran because
 AssertionSucceededSubscriber was missing/not an interface. PostgreSQL is not
 available there. No passing or skipped database tests are claimed. Windows
 PHP 8.2 PostgreSQL results and both CI jobs remain required acceptance evidence.
+
+
+## Acceptance evidence — 2026-10-01
+
+The user reported staff 39 tests / 275 assertions; regression tests 214 / 802;
+full suite 357 tests / 1,818 assertions, no skips. Pint 335 files, PHPStan,
+locked audit and diff checks passed. Both CI jobs were confirmed green. These
+results supersede preparation status, not the operational limits above.

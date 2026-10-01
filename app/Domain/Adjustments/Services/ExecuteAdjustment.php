@@ -16,7 +16,6 @@ use Domain\Ledger\Contracts\PostingGateway;
 use Domain\Ledger\DTO\JournalDraft;
 use Domain\Ledger\DTO\JournalDraftLine;
 use Domain\Ledger\Exceptions\JournalPostException;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\Uid\Uuid;
 
 final class ExecuteAdjustment
@@ -106,6 +105,8 @@ final class ExecuteAdjustment
                 new JournalDraftLine($debitAccount->id, Side::DEBIT, $amountMinor, 1),
                 new JournalDraftLine($creditAccount->id, Side::CREDIT, $amountMinor, 2),
             ],
+            referenceKind: 'maker_checker_case',
+            referenceId: $caseId,
         );
 
         try {
@@ -113,13 +114,6 @@ final class ExecuteAdjustment
         } catch (JournalPostException $e) {
             throw AdjustmentConflict::postFailed($e->getMessage());
         }
-
-        DB::table('journals')
-            ->where('id', $journal->id)
-            ->update([
-                'reference_kind' => 'maker_checker_case',
-                'reference_id' => $caseId,
-            ]);
 
         return [
             'journal_id' => $journal->id,

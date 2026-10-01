@@ -343,7 +343,7 @@ missing and remains separate work before staff endpoint activation. No staging
 resources, staff credentials or real KYC integration are enabled.
 
 
-### Maker-checker execution authorization preparation
+### Maker-checker execution authorization
 
 ADR-017 rechecks current staff status, scoped permissions and proposer separation
 before new execution, retry or terminal replay. KYC and adjustments require the
@@ -354,6 +354,19 @@ throws before execution changes and leaves the key reusable. Authorized terminal
 replay still succeeds while money writes are disabled.
 
 Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Staff` first; the new
-cases require real PostgreSQL and working SET ROLE furaia_app. Local and CI
-acceptance remain pending. PT-15 still has a direct journal reference UPDATE
+cases require real PostgreSQL and working SET ROLE furaia_app. Local acceptance
+passed (357 tests / 1,818 assertions, no skips); CI passed, confirmed 2026-10-01.
+PT-15 still has a direct journal reference UPDATE
 runtime defect, recorded separately. Staging workloads remain disabled.
+
+
+### Runtime-role PT-15 preparation
+
+ADR-018 inserts maker-checker references with the journal draft and removes
+ExecuteAdjustment's direct posted-journal UPDATE. JournalDraft reference fields
+default null for other callers; Journal allows these existing columns during
+creation. No migration or grant change. Run
+`php vendor/bin/phpunit --fail-on-skipped tests/Feature/Adjustments` first.
+The new tests use real PostgreSQL and the existing SET ROLE harness. Local and
+CI acceptance are pending; staging workloads remain disabled. Proposal-time
+adjustment authorization remains separate work before exposing staff endpoints.

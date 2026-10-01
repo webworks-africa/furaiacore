@@ -267,7 +267,7 @@ this batch does not claim to enforce that boundary. Recovery, audit serializatio
 Cognito, AppConfig controls and staging operational evidence remain pending.
 
 
-### Maker-checker execution authorization — prepared, local and CI pending
+### Maker-checker execution authorization — locally and CI verified
 
 ADR-017 adds current staff authorization before effects, retries and terminal
 replay. Reuses scoped APPROVE for KYC/adjustments and RESOLVE for reconciliation;
@@ -277,11 +277,32 @@ cover supported cases and permission/status/scope changes, denied-key reuse,
 separation and unchanged BLOCKED/terminal records after denial. Existing real
 adjustment replay also checks disabled money writes. Run focused staff tests,
 KYC/adjustment/reconciliation/governance regressions and complete batch checks.
-The authorization gap documented in ADR-016 is repaired in code but is not
-accepted until local and CI evidence passes; external staff identity remains pending.
+Local acceptance passed: staff 39 tests / 275 assertions; regressions
+214 tests / 802 assertions; full suite 357 tests / 1,818 assertions, no skips.
+Pint (335 files), PHPStan, audit and diff checks passed. The user confirmed green
+CI on 2026-10-01. External staff identity and staging remain pending.
 
 Inspection additionally found ExecuteAdjustment performs direct journals reference
 UPDATE after posting, denied under furaia_app. Repair PT-15 reference insertion
 and verify its full runtime workflow in a separate related batch before activation.
 This batch does not resolve that defect or revocation races after an authorization
 read. Recovery, audit serialization, Cognito/AppConfig and staging exercises remain.
+
+
+### Runtime-role PT-15 references — prepared, local and CI pending
+
+ADR-018 adds optional JournalDraft reference fields, their Journal fillable
+entries and initial INSERT values; ExecuteAdjustment supplies its maker-checker
+reference instead of directly updating the posted journal. No migration or
+grant change. Eleven mandatory real PostgreSQL runtime tests cover actual
+proposal/approval/execution, linked balanced posting, disabled FINAL replay,
+blocked same-key retry/recovery, guards, overflow rollback, outer rollback and
+reference UPDATE denial. Run adjustments first, ledger/staff/governance/transfer
+regressions and full batch acceptance before code verification.
+
+Inspection also found ProposeAdjustment delegates to generic MakerCheckerService
+proposal without checking current staff permission/status/scope. KYC proposal
+performs its own authorization, but the generic proposal service does not.
+Execution-time authorization is verified; proposal authorization requires a
+separate related repair before staff endpoint activation. Recovery, audit-chain
+serialization, refresher --once, Cognito/AppConfig and staging evidence remain.

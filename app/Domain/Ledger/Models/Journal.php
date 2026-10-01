@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
 /**
  * @property string $id
  * @property string $event_id
+ * @property string|null $reference_kind
+ * @property string|null $reference_id
  * @property string|null $operation_id
  * @property string $posting_kind
  * @property string $legal_entity_id
@@ -35,6 +37,8 @@ class Journal extends Model
     protected $fillable = [
         'event_id',
         'operation_id',
+        'reference_kind',
+        'reference_id',
         'posting_kind',
         'legal_entity_id',
         'currency',

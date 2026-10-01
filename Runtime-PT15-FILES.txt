@@ -1,0 +1,10 @@
+app/Domain/Ledger/DTO/JournalDraft.php
+app/Domain/Ledger/Models/Journal.php
+app/Domain/Ledger/Services/PostgresPostingGateway.php
+app/Domain/Adjustments/Services/ExecuteAdjustment.php
+tests/Feature/Adjustments/RuntimeManualAdjustmentTest.php
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-017-maker-checker-execution-authorization.md
+docs/adr/ADR-018-runtime-manual-adjustment-references.md
+Runtime-PT15-FILES.txt

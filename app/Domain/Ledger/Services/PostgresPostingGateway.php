@@ -22,6 +22,8 @@ final class PostgresPostingGateway implements PostingGateway
                 'id' => Uuid::v7()->toRfc4122(),
                 'event_id' => $draft->eventId,
                 'operation_id' => $draft->operationId,
+                'reference_kind' => $draft->referenceKind,
+                'reference_id' => $draft->referenceId,
                 'posting_kind' => $draft->postingKind,
                 'legal_entity_id' => $draft->legalEntityId,
                 'currency' => $draft->currency,
