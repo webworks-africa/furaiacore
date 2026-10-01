@@ -231,7 +231,7 @@ Outbox lease/inbox crash recovery, governed KYC, journal linkage, staff identity
 AppConfig approvals and staging operational exercises remain outstanding.
 
 
-### Runtime-role internal transfers — prepared, local and CI verification pending
+### Runtime-role internal transfers — locally and CI verified
 
 ADR-015 repairs journal linkage by including operation_id in the initial draft
 INSERT instead of directly updating a posted journal. JournalDraft gains an
@@ -240,7 +240,26 @@ No migration or privilege expansion. Eight mandatory PostgreSQL runtime-role
 tests cover linked posting, full-balance transfer, FINAL replay/conflict while
 disabled, denied-key reuse, unavailable governance, insufficient-funds rollback,
 ownership denial, outer rollback and direct journal UPDATE denial.
-Run focused transaction tests, posting/rail regression tests, Pint, PHPStan and
-the full suite, followed by both CI jobs. Preparation checks do not establish
-PostgreSQL workflow correctness or staging readiness. Governed KYC, recovery,
+Local acceptance passed: transactions 16 tests / 163 assertions; ledger/rail
+40 tests / 356 assertions; full suite 325 tests / 1,400 assertions, no skips.
+Pint (333 files), PHPStan and dependency audit passed. The user confirmed green
+CI on 2026-10-01. Staging verification remains pending. Governed KYC, recovery,
 audit serialization and remaining C4 controls still block operational activation.
+
+
+### Runtime-role governed KYC — prepared, local and CI verification pending
+
+ADR-016 adds only column UPDATE on customers.kyc_lock_version and
+customers.kyc_evidence_sha256, retaining the existing state/risk/version grants.
+No migration or application behavior change. Fifteen mandatory PostgreSQL tests
+exercise proposal, approval and execution as furaia_app, including frozen-field
+checks, replay, disabled money writes, rollback and denied identity/scope changes.
+Run Identity/Staff tests, onboarding regressions, Pint, PHPStan, full suite and
+both CI jobs before accepting. Preparation cannot run PostgreSQL workflows.
+
+Inspection also found MakerCheckerExecutor does not reauthorize the executing
+StaffPrincipal: it validates approved case/payload but does not check the current
+staff grant/status/scope. No KYC HTTP execute endpoint was found. Execution-time
+authorization remains a separate repair before staff endpoints or activation;
+this batch does not claim to enforce that boundary. Recovery, audit serialization,
+Cognito, AppConfig controls and staging operational evidence remain pending.

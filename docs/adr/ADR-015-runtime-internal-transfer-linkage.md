@@ -1,7 +1,7 @@
 # ADR-015: Link internal transfer journals at insertion
 
 Date: 2026-10-01
-Status: Prepared; local PostgreSQL acceptance and CI pending
+Status: Accepted; locally and CI verified, staging pending
 
 ## Context
 
@@ -71,3 +71,12 @@ outbox lease and rail submission crash recovery, audit-chain serialization,
 staff identity, two-person AppConfig approval, refresher --once and operational
 outage/recovery/SNS evidence remain separate work. No AWS calls or deployment
 are authorized by this preparation batch.
+
+
+## Acceptance evidence — 2026-10-01
+
+User-reported local acceptance: transactions 16 tests / 163 assertions;
+ledger/rail 40 tests / 356 assertions; full suite 325 tests / 1,400 assertions,
+no skips. Pint 333 files, PHPStan, locked audit and diff checks passed. The user
+confirmed green CI. This supersedes the preparation status; staging and
+live-money readiness remain unverified.

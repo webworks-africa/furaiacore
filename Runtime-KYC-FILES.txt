@@ -1,0 +1,7 @@
+database/grants/furaia_app.sql
+tests/Feature/Identity/RuntimeKycTransitionTest.php
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-015-runtime-internal-transfer-linkage.md
+docs/adr/ADR-016-runtime-governed-kyc.md
+Runtime-KYC-FILES.txt

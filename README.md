@@ -316,7 +316,7 @@ and no platform skips. Real Redis tests remain mandatory in CI. No AWS resources
 notifications, production credentials or real-money features are activated.
 
 
-### Runtime-role internal transfer preparation
+### Runtime-role internal transfers
 
 ADR-015 links internal transfers during the draft journal INSERT, before
 post_journal, preserving the runtime prohibition on journal UPDATE. The optional
@@ -324,5 +324,19 @@ JournalDraft operationId defaults to null for existing callers. No migration or
 new database privilege is required. Run
 `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Transactions` first.
 New tests require the same disposable PostgreSQL database and successful
-SET ROLE furaia_app setup as the onboarding/hold tests. Local acceptance and CI
-remain pending for this batch; staging workloads remain disabled.
+SET ROLE furaia_app setup as the onboarding/hold tests. Local acceptance passed
+(325 tests / 1,400 assertions, no skips) and CI passed, confirmed 2026-10-01.
+Staging workloads remain disabled.
+
+
+### Runtime-role governed KYC preparation
+
+ADR-016 adds column UPDATE on kyc_lock_version and kyc_evidence_sha256 only.
+After migrations, reapply the complete grants as the schema owner using
+`php artisan furaia:apply-grants`. Identity/scope UPDATE and customer DELETE
+remain denied. Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Identity tests/Feature/Staff`
+first, using the same disposable test database and working SET ROLE harness.
+Local acceptance and CI are pending. This repair preserves existing proposal,
+approval and frozen-field checks; execution-time staff reauthorization is still
+missing and remains separate work before staff endpoint activation. No staging
+resources, staff credentials or real KYC integration are enabled.

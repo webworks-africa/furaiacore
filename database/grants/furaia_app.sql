@@ -62,6 +62,10 @@ GRANT SELECT, INSERT, UPDATE ON customer_onboarding_policies TO furaia_app;
 -- Column UPDATE also permits SELECT FOR UPDATE on customers in PostgreSQL.
 GRANT UPDATE (state, risk_tier, kyc_version) ON customers TO furaia_app;
 
+-- Governed maker-checker KYC: evidence freeze token and optimistic lock counter.
+-- State is already permitted above; identity and scope columns remain immutable.
+GRANT UPDATE (kyc_lock_version, kyc_evidence_sha256) ON customers TO furaia_app;
+
 -- Token issuance/revocation stays outside this runtime onboarding grant.
 GRANT SELECT ON sandbox_tokens TO furaia_app;
 
