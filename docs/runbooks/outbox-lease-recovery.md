@@ -2,7 +2,7 @@
 
 ## Safe change order
 
-This is a prepared code/migration batch, not authorization to deploy staging.
+This batch passed local and CI acceptance; it is not authorization to deploy staging.
 Use a disposable local PostgreSQL test database for acceptance; test migrations
 rebuild tables. Do not run the suite against a shared or production database.
 
@@ -36,7 +36,9 @@ Do not manually run outbox-publish as a probe: it invokes configured consumers.
   verify old completion cannot overwrite the replacement's state. Consumer
   effects must deduplicate independently; outbox fencing is not exactly once.
 - Exhaust retries/claims and confirm dead-letter visibility and manual review.
-- Separately test rail committed-inbox recovery after its own repair. Successful
+- ADR-023 prepares rail committed-inbox recovery under declared idempotency and
+  retention guarantees; its local/CI acceptance remains pending. Separately test
+  it with recorded provider evidence and bounded process-kill drills. Successful
   generic outbox recovery does not establish provider outcome safety.
 
 No real-money traffic, provider sends or external-account changes are authorized
@@ -50,8 +52,9 @@ mean no eligible rows, locked rows skipped, exhausted rows dead-lettered, expire
 pre-dispatch ownership or a consumer failure; it is not a service-health proof.
 
 Report consumer errors remain visible. Do not clear inbox claims or reset attempts
-blindly. Recovering an outbox row cannot resolve the existing rail SUBMITTING
-window. Determine actual provider outcomes through the separate rail runbook.
+blindly. Recovering an outbox row alone cannot resolve uncertain rail outcomes. ADR-023
+prepares bounded SUBMITTING retry but denies unsupported/expired guarantees;
+UNKNOWN requires separate outcome handling through the rail runbook.
 
 Before rollback stop all workers and resolve/reconcile in-flight consumer outcomes.
 The migration down removes ownership data; old code again lacks expiry recovery.

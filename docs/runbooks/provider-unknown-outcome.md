@@ -66,3 +66,46 @@ Any of:
 - Add the specific provider ambiguity pattern to the FakeRailAdapter
   scenario catalogue so a regression test can prove handling.
 - Update the provider capability manifest with the observed behaviour.
+
+## Prepared SUBMITTING recovery (ADR-023)
+
+The new consumer records inbox completion with its result/posting transaction.
+For SUBMITTING (or a legacy inbox claim with PENDING), it permits retry only when
+the selected adapter declares stable idempotent submission, positive retention
+and timeout, and the original instruction creation time leaves enough retention
+for that timeout. The same provider reference and unchanged recorded command
+are required. Creation time is conservative; do not refresh it to extend a window.
+An existing legacy inbox row does not prove external completion and is not deleted.
+
+Unsupported/expired retention, command/provider/reference mismatch or stale result
+raises an error. Outbox backoff/dead-letter applies; SUBMITTING holds remain
+protected from expiry. A dead letter does not mean a provider failed or no money
+moved. Escalate and retain the hold until authoritative evidence and controlled
+resolution exist. Do not reset state to PENDING, change the reference, delete
+inbox rows or alter command/creation time to bypass these checks.
+
+UNKNOWN results are recorded atomically and not blindly resubmitted by this
+consumer. No automated inquiry/reconciliation-to-settlement command is added.
+The inquiry DTO has no definitive never-submitted outcome. Bounded inquiry,
+signed callbacks and provider statements remain operational evidence, not
+permission to invent a new submission reference or release an uncertain hold.
+
+This batch is prepared; local/CI and staging acceptance remain pending. Staging
+later must terminate the synthetic worker after claim and after simulated provider
+acceptance before local completion, recover through the outbox, and prove one
+provider effect plus one dispatch posting under actual reference idempotency.
+Use bounded fault injection and verify active holds and outbox ownership. Do not
+interpret deterministic same-session tests as actual process-kill proof.
+
+Before a later authorized rollout, stop old consumers and wait for in-flight
+requests to finish. Do not run old early-inbox consumers beside the new version.
+Existing zero-fee OUT/IN event shapes are validated; missing or incompatible
+legacy payloads require manual review rather than guessed command reconstruction.
+The application trusts its internal event/state writes; these checks do not
+provide SQL isolation from a compromised runtime role.
+
+Existing direct submission final-result mappings and early/out-of-order callbacks
+need dedicated finality review before enabling a real provider. This repair
+prevents late submission responses from overwriting newer state; it does not
+repair every callback/settlement ordering case. No provider calls, notifications
+or deployment are authorized by preparing or testing this batch.

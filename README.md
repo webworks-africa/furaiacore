@@ -417,7 +417,7 @@ first, then governance and full checks. Local acceptance passed (403 tests /
 remains pending. Reader freshness remains 90 seconds.
 
 
-### Outbox lease recovery preparation
+### Outbox lease recovery
 
 ADR-022 introduces expiring ownership tokens and recovers expired or legacy
 LEASED rows. Claiming uses PostgreSQL SKIP LOCKED; stale workers cannot acknowledge,
@@ -428,5 +428,21 @@ migrating and switching code; do not run mixed versions. The new columns remain
 nullable so existing rows can be migrated and legacy leases recovered.
 Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Outbox` first.
 See docs/runbooks/outbox-lease-recovery.md for migration and acceptance order.
-Local/CI and staging acceptance are pending. Rail's committed inbox/SUBMITTING
+Local acceptance passed (418 tests / 2,531 assertions, no skips); CI passed,
+confirmed 2026-10-01. Staging acceptance remains pending. Rail's committed inbox/SUBMITTING
 crash window remains separate; this batch does not certify rail crash safety.
+
+
+### Rail submission recovery preparation
+
+ADR-023 completes new rail inbox records atomically with the persisted submission
+result and local financial effects. A SUBMITTING instruction can retry despite
+an old committed inbox row only with a validated unchanged outbox command and
+an adapter-declared idempotency guarantee still inside its retention window.
+Unsupported or expired recovery fails closed, preserving uncertainty-protected
+holds. Responses are fenced by instruction state/version and must match the
+provider reference. Inbound collection direction is preserved. No new migration.
+Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Rail/RailSubmissionRecoveryTest.php`
+first. Local/CI acceptance and staging process-kill evidence remain pending.
+UNKNOWN/manual provider outcome resolution and callback finality are separate;
+this does not authorize real rail activation or establish real-provider guarantees.

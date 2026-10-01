@@ -1,7 +1,7 @@
 # ADR-022: Recover outbox leases with ownership fencing
 
 Date: 2026-10-01
-Status: Prepared; local and CI acceptance pending; staging pending
+Status: Accepted; locally and CI verified; staging pending
 
 ## Existing defect
 
@@ -94,3 +94,11 @@ PHP syntax, Pint and PHPStan passed in the isolated PHP 8.3 toolchain. Focused
 PHPUnit remains blocked before execution by AssertionSucceededSubscriber bootstrap.
 PostgreSQL integration was not executed there; Windows PHP 8.2 and CI acceptance
 remain required. No resources were created and no deployment or AWS sends occurred.
+
+
+## Local and CI acceptance
+
+On 2026-10-01, the full local suite passed: 418 tests / 2,531 assertions,
+no skips. Governance passed 158 / 521. Pint (344 files), PHPStan, dependency
+audit and diff checks passed. The user confirmed green CI. Staging termination,
+expiry/takeover and recovery evidence remain pending.

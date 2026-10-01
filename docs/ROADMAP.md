@@ -378,7 +378,7 @@ Governance single-refresh acceptance passed on 2026-10-01: focused 15 tests /
 96 assertions; governance 158 / 521; full suite 403 / 2,366, no skips. Pint
 (340 files), PHPStan, audit and diff checks passed; the user confirmed green CI.
 
-### Outbox lease recovery — prepared; local and CI acceptance pending
+### Outbox lease recovery — locally and CI verified
 
 ADR-022 adds nullable ownership/expiry columns and a recovery index. The worker
 claims due PENDING and expired/legacy LEASED rows using FOR UPDATE SKIP LOCKED,
@@ -393,3 +393,25 @@ Run outbox first, then rail/transactions, governance and all required checks.
 Local and CI acceptance are pending. Process-kill staging drills remain pending.
 This repairs outbox row delivery recovery, not the separate committed rail inbox /
 SUBMITTING crash window or audit serialization. Keep staging services disabled.
+
+
+Outbox acceptance passed on 2026-10-01: full suite 418 tests / 2,531 assertions,
+no skips; governance 158 / 521; Pint (344 files), PHPStan, audit and diff checks.
+The user confirmed green CI. Staging process-kill verification remains pending.
+
+### Rail submission recovery — prepared; local and CI acceptance pending
+
+ADR-023 moves new rail inbox completion into the same transaction as result,
+hold and dispatch posting. SUBMITTING retries are no longer suppressed by a
+legacy committed inbox row. Retry only an adapter-declared idempotent submit
+within a conservatively measured retention window, allowing its timeout margin,
+with the same reference and recorded outbox command. Command/provider/result
+mismatch or unsupported/expired retention fails closed. State/version fencing
+rejects late results. Collection submissions preserve IN direction.
+No migration or grants change. Fifteen runtime-role PostgreSQL tests cover actual
+outbox retry, legacy recovery, uncertainty/holds, failures and safe completion.
+Run focused recovery, rail/outbox/transaction/governance regressions and all checks.
+Local and CI acceptance remain pending. UNKNOWN is not automatically resubmitted;
+no inquiry-to-settlement engine is added. Adapter guarantees require independent
+provider evidence before any real rail; callback ordering/finality, audit
+serialization, Cognito/AppConfig controls and staging drills remain outstanding.

@@ -129,11 +129,13 @@ to aggregate events. The container awslogs driver is blocking; test outage
 behavior. Account management events are recorded in CloudTrail, not the
 immutable application audit chain. No deployed recovery/RPO/RTO claim is made.
 
-ADR-022 prepares outbox expiry recovery and token fencing; local/CI acceptance
-and process-kill staging drills are still required. Stop old workers before its
-migration/code switch; mixed versions are unsafe. Rail submission can still be
-stranded behind committed inbox state. Do not label the supervised worker
-financially crash-safe until that separate defect is repaired and verified.
+ADR-022 outbox expiry recovery and token fencing passed local and CI acceptance;
+process-kill staging drills remain required. Stop old workers before its
+migration/code switch; mixed versions are unsafe. ADR-023 prepares conservative
+rail SUBMITTING recovery and atomic inbox completion; its local/CI acceptance
+and provider/process-kill evidence remain pending. UNKNOWN/manual resolution,
+callback ordering and finality require separate work before real rail activation.
+Do not label the supervised worker financially crash-safe from these checks.
 ADR-021's bounded --once repair passed local and CI acceptance. --once is a diagnostic single
 attempt, not the supervised workload or proof of staging freshness/takeover.
 Do not schedule repeated one-shot invocations to replace session-preserving

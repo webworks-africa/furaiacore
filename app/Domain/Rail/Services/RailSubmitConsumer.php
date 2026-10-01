@@ -22,6 +22,7 @@ use Domain\Transactions\Enums\OperationState;
 use Domain\Transactions\Models\Hold;
 use Domain\Transactions\Models\Operation;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 
 final class RailSubmitConsumer
@@ -35,56 +36,62 @@ final class RailSubmitConsumer
 
     public function consume(OutboxEvent $event): void
     {
-        // Lease step: move the instruction from PENDING to SUBMITTING in a
-        // short transaction. Committed before dispatch, so a crash after
-        // dispatch may strand the committed inbox/SUBMITTING state. Recovery
-        // remains a separate repair; the hold gateway does not solve it.
-        $instructionId = DB::transaction(function () use ($event): ?string {
-            if (! $this->inbox->claim('rail.submit', $event->event_id)) {
-                return null;
-            }
-
+        // Persist SUBMITTING before the external call. Inbox is a completion
+        // marker, never a reason to suppress recovery of an uncertain attempt.
+        $instruction = DB::transaction(function () use ($event): ?RailInstruction {
             /** @var RailInstruction|null $instruction */
-            $instruction = RailInstruction::query()
-                ->lockForUpdate()
-                ->find($event->aggregate_id);
-
+            $instruction = RailInstruction::query()->lockForUpdate()->find($event->aggregate_id);
             if ($instruction === null) {
+                throw new RuntimeException('RAIL_SUBMISSION_INSTRUCTION_MISSING');
+            }
+
+            if (! in_array($instruction->state, [InstructionState::PENDING, InstructionState::SUBMITTING], true)) {
                 return null;
             }
 
-            if ($instruction->state !== InstructionState::PENDING) {
-                return null;
+            $this->validateCommand($event, $instruction);
+            if ($instruction->provider !== $this->rail->providerId()) {
+                throw new RuntimeException('RAIL_SUBMISSION_PROVIDER_MISMATCH');
+            }
+
+            $legacyClaim = DB::table('inbox')->where('consumer', 'rail.submit')
+                ->where('event_id', $event->event_id)->exists();
+            if ($instruction->state === InstructionState::SUBMITTING || $legacyClaim) {
+                $this->validateRecovery($instruction);
             }
 
             $instruction->state = InstructionState::SUBMITTING;
-            $instruction->version = $instruction->version + 1;
+            $instruction->version++;
             $instruction->save();
 
-            return $instruction->id;
+            return $instruction;
         });
 
-        if ($instructionId === null) {
+        if ($instruction === null) {
             return;
         }
 
-        // Dispatch outside the DB transaction.
-        /** @var RailInstruction $instruction */
-        $instruction = RailInstruction::query()->findOrFail($instructionId);
-
+        // Reuse the exact reference and validated immutable event command.
         $result = $this->rail->submit(new Instruction(
             operationId: $instruction->operation_id,
             providerReference: $instruction->provider_reference,
-            direction: RailDirection::OUT,
+            direction: $instruction->direction,
             currency: $instruction->currency,
             amountMinor: $instruction->amount_minor,
             feeMinor: $instruction->fee_minor,
             destination: $instruction->destination_payload,
         ));
+        if ($result->providerReference !== $instruction->provider_reference) {
+            throw new RuntimeException('RAIL_SUBMISSION_RESULT_REFERENCE_MISMATCH');
+        }
 
-        DB::transaction(function () use ($instruction, $result): void {
+        DB::transaction(function () use ($instruction, $result, $event): void {
             /** @var RailInstruction $locked */
             $locked = RailInstruction::query()->lockForUpdate()->findOrFail($instruction->id);
+            if ($locked->state !== InstructionState::SUBMITTING || $locked->version !== $instruction->version) {
+                throw new RuntimeException('RAIL_SUBMISSION_RESULT_STALE');
+            }
+            $this->validateCommand($event, $locked);
 
             $locked->last_provider_state = $result->providerState;
             $locked->submitted_at = now();
@@ -122,7 +129,88 @@ final class RailSubmitConsumer
             $locked->state = $newState;
             $locked->version = $locked->version + 1;
             $locked->save();
+            // Any posting, hold mutation or completion failure rolls back this
+            // marker with the result, so a later delivery can retry safely.
+            $this->inbox->claim('rail.submit', $event->event_id);
         });
+    }
+
+    private function validateRecovery(RailInstruction $instruction): void
+    {
+        $capability = $this->rail->capability();
+        if ($capability->providerId !== $instruction->provider
+            || ! $capability->idempotentSubmit
+            || $capability->idempotencyRetentionHours < 1
+            || $capability->maxTimeoutSeconds < 1
+        ) {
+            throw new RuntimeException('RAIL_SUBMISSION_RECOVERY_UNSAFE');
+        }
+
+        // Creation is a conservative lower bound on the first external attempt.
+        // Never enlarge a retention window by refreshing an attempt timestamp.
+        $withinWindow = RailInstruction::query()->where('id', $instruction->id)
+            ->whereRaw('created_at <= clock_timestamp()')
+            ->whereRaw("created_at + (? * interval '1 hour') > clock_timestamp() + (? * interval '1 second')", [
+                $capability->idempotencyRetentionHours, $capability->maxTimeoutSeconds,
+            ])
+            ->exists();
+        if (! $withinWindow) {
+            throw new RuntimeException('RAIL_SUBMISSION_RECOVERY_WINDOW_EXPIRED');
+        }
+    }
+
+    private function validateCommand(OutboxEvent $event, RailInstruction $instruction): void
+    {
+        $expected = [
+            'instruction_id' => $instruction->id,
+            'operation_id' => $instruction->operation_id,
+            'provider_reference' => $instruction->provider_reference,
+            'direction' => $instruction->direction->value,
+            'currency' => $instruction->currency,
+            'amount_minor' => $instruction->amount_minor,
+        ];
+        if ($event->event_type !== 'rail.submit' || $event->aggregate_kind !== 'rail_instruction'
+            || $instruction->fee_minor !== 0
+        ) {
+            throw new RuntimeException('RAIL_SUBMISSION_COMMAND_MISMATCH');
+        }
+        foreach ($expected as $key => $value) {
+            if (($event->payload[$key] ?? null) !== $value) {
+                throw new RuntimeException('RAIL_SUBMISSION_COMMAND_MISMATCH');
+            }
+        }
+        $destination = $instruction->direction === RailDirection::OUT
+            ? ($event->payload['destination'] ?? null)
+            : ['payer_reference' => $event->payload['payer_reference'] ?? null];
+        if (! is_array($destination)
+            || $this->canonical($destination) !== $this->canonical($instruction->destination_payload)
+        ) {
+            throw new RuntimeException('RAIL_SUBMISSION_COMMAND_MISMATCH');
+        }
+    }
+
+    /** @param array<array-key, mixed> $data */
+    private function canonical(array $data): string
+    {
+        return json_encode($this->sortKeys($data), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private function sortKeys(array $data): array
+    {
+        if (! array_is_list($data)) {
+            ksort($data);
+        }
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                $data[$key] = $this->sortKeys($value);
+            }
+        }
+
+        return $data;
     }
 
     private function postDispatch(RailInstruction $instruction): void
