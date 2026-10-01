@@ -299,7 +299,7 @@ Do not add that test membership to runtime grants or staging bootstrap.
 See ADR-013. This does not resolve hold, governed KYC or recovery blockers;
 ECS desired counts must remain zero until the remaining acceptance evidence.
 
-### Runtime-role hold preparation
+### Runtime-role holds
 
 ADR-014 introduces controlled reserve/resolve database functions. Runtime holds
 and balance projections remain read-only; execute privileges permit the validated
@@ -307,9 +307,22 @@ reservation transitions. Accepted payout dispatch captures before posting inside
 one transaction. Expiry checks UNKNOWN/SUBMITTING/SUBMITTED and locks instructions
 before holds; a trigger prevents attaching or submitting a resolved hold.
 
-Local PostgreSQL and CI verification are pending. Run
+Local PostgreSQL acceptance passed (317 tests / 1,309 assertions, no skips),
+and CI passed, confirmed on 2026-10-01. Staging verification remains pending. Run
 `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Rail` first. New locking
 tests require both the schema-owner test connection and `pgsql_app` credentials
 for the same disposable test database. They have bounded lock/statement timeouts
 and no platform skips. Real Redis tests remain mandatory in CI. No AWS resources,
 notifications, production credentials or real-money features are activated.
+
+
+### Runtime-role internal transfer preparation
+
+ADR-015 links internal transfers during the draft journal INSERT, before
+post_journal, preserving the runtime prohibition on journal UPDATE. The optional
+JournalDraft operationId defaults to null for existing callers. No migration or
+new database privilege is required. Run
+`php vendor/bin/phpunit --fail-on-skipped tests/Feature/Transactions` first.
+New tests require the same disposable PostgreSQL database and successful
+SET ROLE furaia_app setup as the onboarding/hold tests. Local acceptance and CI
+remain pending for this batch; staging workloads remain disabled.

@@ -1,7 +1,7 @@
 # ADR-014: Controlled hold transitions under the runtime role
 
 Date: 2026-10-01
-Status: Prepared; local database tests and CI verification pending
+Status: Accepted; locally and CI verified, staging pending
 
 ## Baseline and scope
 
@@ -122,3 +122,14 @@ posting-failure test explicitly observes SUBMITTING after failed dispatch bookke
 Governed KYC, journal linkage, audit concurrency, staff Cognito, two-person AppConfig
 controls, refresher --once, staging outage/takeover/recovery and actual SNS delivery
 remain separate work. No resources, deployments or notification sends occur.
+
+
+## Acceptance evidence — 2026-10-01
+
+The user reported rail/holds 33 tests / 348 assertions; onboarding/posting
+23 tests / 150 assertions; full suite 317 tests / 1,309 assertions with no skips;
+Pint 332 files, PHPStan and locked dependency audit passed. CI was confirmed green.
+FINAL replay comparison canonicalizes top-level JSON object keys before strict
+comparison, because PostgreSQL JSONB does not preserve key order. Values and
+types remain strictly checked. These results supersede the preparation-only
+status above; they do not establish staging behavior or live-money readiness.

@@ -17,6 +17,7 @@ final readonly class JournalDraft
         public string $reasonCode,
         public \DateTimeImmutable $occurredAt,
         public array $lines,
+        public ?string $operationId = null,
     ) {
         if (count($lines) < 2) {
             throw new \InvalidArgumentException('A journal needs at least two lines.');

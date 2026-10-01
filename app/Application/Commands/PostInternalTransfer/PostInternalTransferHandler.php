@@ -155,6 +155,7 @@ final class PostInternalTransferHandler
                     new JournalDraftLine($source->id, Side::DEBIT, $command->amountMinor, 1),
                     new JournalDraftLine($destination->id, Side::CREDIT, $command->amountMinor, 2),
                 ],
+                operationId: $operation->id,
             );
 
             try {
@@ -166,10 +167,6 @@ final class PostInternalTransferHandler
 
                 throw new InsufficientFundsException('Insufficient available funds.');
             }
-
-            DB::table('journals')
-                ->where('id', $journal->id)
-                ->update(['operation_id' => $operation->id]);
 
             $operation->state = OperationState::SUCCEEDED;
             $operation->version = $operation->version + 1;

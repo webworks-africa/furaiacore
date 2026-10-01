@@ -21,7 +21,7 @@ final class PostgresPostingGateway implements PostingGateway
             $journal = Journal::create([
                 'id' => Uuid::v7()->toRfc4122(),
                 'event_id' => $draft->eventId,
-                'operation_id' => null,
+                'operation_id' => $draft->operationId,
                 'posting_kind' => $draft->postingKind,
                 'legal_entity_id' => $draft->legalEntityId,
                 'currency' => $draft->currency,

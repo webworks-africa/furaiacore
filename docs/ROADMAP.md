@@ -215,7 +215,7 @@ the user. Full suite: 297 tests, 1,022 assertions, no skips.
 See ADR-013. C4.1 CI trigger closure passed, confirmed by the user.
 
 
-### Runtime-role holds — prepared, local database and CI verification pending
+### Runtime-role holds — locally and CI verified
 
 ADR-014 groups controlled reservation/resolution functions, read-only runtime
 holds, UNKNOWN-aware expiry and a rail submission guard. Direct projection
@@ -223,9 +223,24 @@ writes remain denied. Accepted dispatch captures its own reservation before
 post_journal inside one transaction, allowing a full-balance payout and restoring
 the reservation on posting failure. Twenty new mandatory runtime-role tests
 include two bounded real PostgreSQL sessions for expiry/submission ordering.
-PHP syntax, Pint and PHPStan passed in the preparation PHP 8.3 environment;
-PHPUnit was blocked before test execution by a dependency bootstrap error and
-PostgreSQL is unavailable there. Actual local PostgreSQL tests and CI remain
-pending. Holds are not marked code-verified until those results pass.
+Local acceptance passed: rail/holds 33 tests / 348 assertions; onboarding/posting
+23 tests / 150 assertions; full suite 317 tests / 1,309 assertions, no skips.
+Pint (332 files), PHPStan and dependency audit passed. The user confirmed green
+CI on 2026-10-01. Staging verification remains pending.
 Outbox lease/inbox crash recovery, governed KYC, journal linkage, staff identity,
 AppConfig approvals and staging operational exercises remain outstanding.
+
+
+### Runtime-role internal transfers — prepared, local and CI verification pending
+
+ADR-015 repairs journal linkage by including operation_id in the initial draft
+INSERT instead of directly updating a posted journal. JournalDraft gains an
+optional operationId defaulting to null; existing callers retain their behavior.
+No migration or privilege expansion. Eight mandatory PostgreSQL runtime-role
+tests cover linked posting, full-balance transfer, FINAL replay/conflict while
+disabled, denied-key reuse, unavailable governance, insufficient-funds rollback,
+ownership denial, outer rollback and direct journal UPDATE denial.
+Run focused transaction tests, posting/rail regression tests, Pint, PHPStan and
+the full suite, followed by both CI jobs. Preparation checks do not establish
+PostgreSQL workflow correctness or staging readiness. Governed KYC, recovery,
+audit serialization and remaining C4 controls still block operational activation.
