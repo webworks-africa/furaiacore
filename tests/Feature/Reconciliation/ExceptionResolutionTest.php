@@ -16,6 +16,7 @@ use Domain\Staff\Models\StaffGrant;
 use Domain\Staff\Models\StaffUser;
 use Domain\Staff\Services\MakerCheckerService;
 use Domain\Staff\ValueObjects\StaffPrincipal;
+use Domain\Transactions\Models\Operation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\Uid\Uuid;
 use Tests\TestCase;
@@ -64,11 +65,18 @@ final class ExceptionResolutionTest extends TestCase
 
     private function makeException(): ReconciliationException
     {
+        $operation = Operation::query()->create([
+            'kind' => 'PAYOUT', 'principal_id' => Uuid::v7()->toRfc4122(),
+            'tenant_id' => $this->tenant, 'legal_entity_id' => $this->le,
+            'currency' => 'KES', 'amount_minor' => 5_000, 'state' => 'EXCEPTION',
+            'business_reference' => Uuid::v7()->toRfc4122(),
+        ]);
+
         return ReconciliationException::create([
             'id' => Uuid::v7()->toRfc4122(),
-            'category' => 'UNMATCHED_OBSERVATION',
+            'category' => 'MISSING_OBSERVATION',
             'severity' => 'HIGH',
-            'operation_id' => null,
+            'operation_id' => $operation->id,
             'observation_id' => null,
             'instruction_id' => null,
             'state' => 'OPEN',

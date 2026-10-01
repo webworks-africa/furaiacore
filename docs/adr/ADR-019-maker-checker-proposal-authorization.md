@@ -1,7 +1,7 @@
 # ADR-019: Authorize the shared maker-checker proposal path
 
 Date: 2026-10-01
-Status: Prepared; local PostgreSQL and CI acceptance pending
+Status: Accepted; locally and CI verified, staging pending
 
 ## Context and decision
 
@@ -79,3 +79,12 @@ staff PHPUnit invocation failed before test execution with the existing
 AssertionSucceededSubscriber bootstrap error. PostgreSQL is unavailable there.
 No passing or skipped database tests are claimed; Windows PHP 8.2 PostgreSQL
 results and both CI jobs remain required acceptance evidence.
+
+
+## Acceptance evidence — 2026-10-01
+
+User-reported staff 51 tests / 412 assertions; regressions 225 / 969; full suite
+380 tests / 2,122 assertions, no skips. Pint 337 files, PHPStan, locked audit and
+diff checks passed. CI was confirmed green. This supersedes preparation status.
+ADR-020 subsequently prepares operation-derived resolution scope checks; no
+operational or live-money readiness is established by these tests.

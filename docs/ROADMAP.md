@@ -310,7 +310,7 @@ separate related repair before staff endpoint activation. Recovery, audit-chain
 serialization, refresher --once, Cognito/AppConfig and staging evidence remain.
 
 
-### Maker-checker proposal authorization — prepared, local and CI pending
+### Maker-checker proposal authorization — locally and CI verified
 
 ADR-019 authorizes current PROPOSE rights in MakerCheckerService before payload
 freezing and case INSERT, inside one transaction. This covers adjustment,
@@ -319,7 +319,10 @@ permissions or migration. Twelve new mandatory runtime-role test cases cover
 supported proposal resources and status/grant/scope/resource/permission denial,
 including the real adjustment wrapper. The executor fixture now has actual
 proposal rights; existing assertions remain intact. Run staff and all wrapper
-regressions, then Pint/PHPStan/full suite/audit and both CI jobs.
+regressions, then Pint/PHPStan/full suite/audit and both CI jobs. Local acceptance
+passed: staff 51 tests / 412 assertions; regressions 225 / 969; full suite
+380 tests / 2,122 assertions, no skips. Pint (337 files), PHPStan, audit and
+diff checks passed. The user confirmed green CI on 2026-10-01.
 
 Reconciliation exceptions lack authoritative tenant/legal-entity columns. The
 new check authorizes the supplied scope, not an independent binding of that
@@ -328,3 +331,24 @@ staff resolution endpoints; do not claim cross-tenant exception isolation from
 this repair. Existing role mutation capabilities remain trusted application
 capabilities. Recovery, audit serialization, refresher --once, staff identity,
 AppConfig controls and staging evidence remain outstanding.
+
+
+### Reconciliation resolution scope binding — prepared, local and CI pending
+
+ADR-020 derives resolution scope from the linked stored operation, freezes its
+ID/tenant/legal entity and validates it before proposal, execution and terminal
+replay. Caller scope must agree; generic approved cases cannot bypass the actual
+resolution wrapper. Null/missing operation, inconsistent instruction links and
+conflicting duplicate-observation operation matches fail closed. No migration,
+new scope assignment or privilege change. Twelve new real runtime-role tests
+cover these guards, success/replay and rollback. Existing resolution fixtures
+now have operation links; all previous assertions remain.
+
+Older approved payloads without frozen scope fail closed; do not rewrite their
+hash/payload. Repropose eligible operation-linked OPEN exceptions and obtain new
+approval. Orphan observations and amended files stay open pending a separate
+trusted scope-assignment workflow. Generic callbacks/direct database writes
+remain trusted internal capabilities; this is not SQL row-level isolation.
+Run reconciliation first, staff/identity/adjustment/governance regressions, then
+full checks and both CI jobs. Recovery, audit serialization, refresher --once,
+Cognito/AppConfig controls and staging outage/SNS evidence remain pending.

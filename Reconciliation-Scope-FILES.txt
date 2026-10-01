@@ -1,0 +1,11 @@
+app/Domain/Reconciliation/Services/ExceptionResolutionScope.php
+app/Domain/Reconciliation/Services/ProposeExceptionResolution.php
+app/Domain/Reconciliation/Services/ExecuteExceptionResolution.php
+app/Providers/DomainServiceProvider.php
+tests/Feature/Reconciliation/ExceptionResolutionTest.php
+tests/Feature/Reconciliation/ExceptionScopeTest.php
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-019-maker-checker-proposal-authorization.md
+docs/adr/ADR-020-reconciliation-resolution-scope.md
+Reconciliation-Scope-FILES.txt

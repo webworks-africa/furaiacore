@@ -373,13 +373,28 @@ acceptance passed (368 tests / 1,985 assertions, no skips); CI passed, confirmed
 adjustment authorization remains separate work before exposing staff endpoints.
 
 
-### Maker-checker proposal authorization preparation
+### Maker-checker proposal authorization
 
 ADR-019 adds current staff PROPOSE authorization to the shared proposal service
 before creating a case. It uses the requested resource ID, tenant and legal
 entity, with existing role permissions. No migration or new grants. Run
 `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Staff` first.
-Local and CI acceptance remain pending. Reconciliation resource-to-scope binding
+Local acceptance passed (380 tests / 2,122 assertions, no skips) and CI passed,
+confirmed 2026-10-01. Reconciliation resource-to-scope binding
 is still missing: its exception model has no authoritative scope columns, so
 supplied-scope authorization alone does not prove tenant isolation for exceptions.
 Staff endpoints and staging activation remain pending.
+
+
+### Reconciliation resolution scope preparation
+
+ADR-020 derives scope from the exception's linked operation and freezes it into
+the proposed payload. Proposal rejects caller scope mismatch; resolution execution
+and replay recheck exception/case/operation scope before claiming an execution.
+Unlinked or inconsistent exceptions fail closed. No migration or new grants.
+Run `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Reconciliation`
+first. Local and CI acceptance are pending; tests use real PostgreSQL SET ROLE.
+Existing unbound approved payloads are rejected, not rewritten. Repropose eligible
+OPEN exceptions with a reliable operation link and obtain fresh approval.
+Orphan/amended-file exceptions require a separate trusted assignment workflow.
+Staging workloads remain disabled.

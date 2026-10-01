@@ -39,6 +39,7 @@ use Domain\Reconciliation\Contracts\DailyReconciliationService;
 use Domain\Reconciliation\Contracts\ReconciliationAlertSink;
 use Domain\Reconciliation\Contracts\ReconciliationEngine;
 use Domain\Reconciliation\Contracts\StatementSource;
+use Domain\Reconciliation\Services\ExceptionResolutionScope;
 use Domain\Reconciliation\Services\ExecuteExceptionResolution;
 use Domain\Reconciliation\Services\FakeStatementSource;
 use Domain\Reconciliation\Services\LogReconciliationAlertSink;
@@ -145,6 +146,7 @@ final class DomainServiceProvider extends ServiceProvider
         $this->app->singleton(ProposeExceptionResolution::class, function (): ProposeExceptionResolution {
             return new ProposeExceptionResolution(
                 makerChecker: app(MakerCheckerService::class),
+                scope: app(ExceptionResolutionScope::class),
             );
         });
 
@@ -152,6 +154,7 @@ final class DomainServiceProvider extends ServiceProvider
             return new ExecuteExceptionResolution(
                 executor: app(MakerCheckerExecutor::class),
                 resolver: app(ResolveReconciliationException::class),
+                scope: app(ExceptionResolutionScope::class),
             );
         });
 
