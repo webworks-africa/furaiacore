@@ -511,3 +511,14 @@ approval. Production transport is the AWS SDK; automated tests replace only the
 service boundary. HTTP activation remains disabled. See
 [ADR-027](docs/adr/ADR-027-cognito-session-validity.md) and the
 [session acceptance runbook](docs/runbooks/staff-cognito-session.md).
+
+
+### Prepared trusted Cognito key receiver (C4.2b3a)
+
+`php artisan staff:refresh-cognito-keys` makes no AWS calls or file changes.
+The explicit one-shot `--fetch` mode requires enabled staging and ECS workload
+credentials, reads one owner-pinned S3 object and installs only a valid fresh
+bundle without changing its publisher timestamp. HTTP activation stays disabled.
+Publisher/bucket/IAM/volume/supervision preparation follows separately; this is
+not operational key distribution. See [ADR-028](docs/adr/ADR-028-trusted-cognito-key-receiver.md)
+and [acceptance instructions](docs/runbooks/staff-cognito-key-receiver.md).

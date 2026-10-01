@@ -157,3 +157,10 @@ ADR-027. STAFF_COGNITO_SESSION_CHECK_ENABLED defaults false; this flag does not
 activate HTTP routes or staging workloads. Live checks, private connectivity,
 key distribution and complete reviewer login remain pending. Automated tests
 replace only the AWS service boundary; no AWS calls are made by the test suite.
+
+
+## Trusted receiver preparation (ADR-028)
+
+C4.2b3a adds a guarded one-shot S3 receiver and validated local file installer.
+The default command is inert; no publisher/bucket/role/mount/supervisor is assumed.
+See staff-cognito-key-receiver.md. Distribution and HTTP activation remain pending.

@@ -499,7 +499,7 @@ diff checks passed. The user confirmed both CI jobs green. The test-only bundled
 OpenSSL configuration also verified real RSA generation/export on Windows.
 HTTP activation and staging evidence remain pending.
 
-### C4.2b2 Cognito session validity — prepared; acceptance pending
+### C4.2b2 Cognito session validity — locally and CI verified
 
 ADR-027 adds a bearer-authorized SDK GetUser transport with a fixed regional
 endpoint, no IAM credential discovery, zero retries and bounded HTTP timeouts.
@@ -517,3 +517,28 @@ and staging tests are documented. Key distribution, private PKCE/state/nonce
 client, HTTP integration, private Cognito connectivity, authorized provisioning
 and real revocation/disable/logout evidence remain separate work. C3.1/C3.2
 operational completion, AppConfig dual approval and live-money gates remain pending.
+
+
+C4.2b2 acceptance passed on 2026-10-01: full suite 511 tests / 3,322 assertions,
+no skips; PHPStan, audit and diff checks passed; offline infrastructure lint,
+24 contracts and CA hash passed after installing repository Python dependencies.
+The user confirmed green CI. Actual AWS session/revocation evidence remains pending.
+
+### C4.2b3a trusted key receiver — prepared; acceptance pending
+
+ADR-028 prepares an ECS-credential-only, af-south-1 S3 receiver pinned to the
+configured bucket owner and fixed key. The bounded one-shot command requires an
+explicit fetch option and enabled staging. It installs original publisher bytes
+only after the existing verifier accepts all keys and timestamps, using a stable
+nonblocking publication lock, exclusive temporary file, flush/sync and same-directory
+replacement. Failed download/validation leaves the last bundle unchanged; it
+still expires at its original timestamp. Default invocation makes no AWS calls
+or file changes. Real RSA rotation and a bounded subprocess reader are tested.
+
+This is the receiving application component, not complete key distribution.
+C4.2b3b must define a new trusted publisher/bucket and workload sharing, IAM,
+supervision and health wiring. No bucket, publisher, role, container mount or
+schedule is assumed present. HTTP activation remains disabled; key freshness
+stays at most 3,600 seconds and governance freshness stays 90 seconds. Private
+Cognito session-check connectivity, PKCE/state/nonce reviewer access, actual
+rotation/outage/recovery evidence and operational deployment remain pending.
