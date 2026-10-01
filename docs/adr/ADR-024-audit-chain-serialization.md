@@ -1,7 +1,7 @@
 # ADR-024: Serialize audit-chain appends
 
 Date: 2026-10-01
-Status: Prepared; local and CI acceptance pending; staging pending
+Status: Locally and CI verified; staging verification pending
 
 ## Problem
 
@@ -100,3 +100,9 @@ bootstrap; no PostgreSQL pass count is claimed. Windows PHP 8.2 and both CI jobs
 remain acceptance evidence. No deployment, resources, notifications or live-money
 activation occurred. Staff Cognito, AppConfig approval, callback finality and
 staging/SNS operational evidence remain pending.
+
+Local acceptance passed on 2026-10-01: focused audit 14 tests / 146 assertions;
+regressions 205 / 1,935; full suite 447 / 2,997, no skips. Pint (349 files),
+PHPStan, Composer audit and diff checks passed. The user confirmed green CI.
+These results verify the tested behavior; staging contention/recovery, independent
+historical hash verification and live-money readiness remain unverified.

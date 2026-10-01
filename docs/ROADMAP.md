@@ -50,7 +50,7 @@ this repository. Update it whenever a batch is completed.
   ADR-007. Committed.
 - C3.1: supervised governance refresher and shared Redis snapshot.
   Adds `FlagSnapshotStore` and `RedisFlagSnapshotStore` (atomic
-  publication guarded by a lease token, verified by Lua), 
+  publication guarded by a lease token, verified by Lua),
   `RedisBackedFlagSource` for API and worker processes, and
   `GovernanceRefresher` as a long-lived command. The refresher owns
   the AppConfig session token, renews the lease independently of the
@@ -421,7 +421,7 @@ Rail recovery acceptance passed on 2026-10-01: focused 15 / 320; regressions
 83 / 1,008; governance 158 / 521; full suite 433 / 2,851, no skips. Pint
 (345 files), PHPStan, audit and diff checks passed; the user confirmed green CI.
 
-### Audit chain serialization — prepared; local and CI acceptance pending
+### Audit chain serialization — locally and CI verified
 
 ADR-024 adds a PostgreSQL transaction advisory lock around audit head read/hash/
 INSERT, retained through the outer business transaction. A new positive, unique
@@ -436,3 +436,30 @@ and four legacy migration cases. Stop old writers before migration/code switch.
 Local and CI acceptance remain pending. Historical hash canonicalization/independent
 verification, contention/deadlock staging evidence, callback finality, Cognito,
 AppConfig approval and operational drills remain separate outstanding work.
+
+
+Audit-chain acceptance passed on 2026-10-01: focused 14 tests / 146 assertions;
+regressions 205 / 1,935; full suite 447 / 2,997, no skips. Pint (349 files),
+PHPStan, audit and diff checks passed; the user confirmed green CI. Staging
+contention/rollback evidence and independent historical hash verification remain.
+
+### C4.2a staff identity foundation — prepared; local and CI acceptance pending
+
+ADR-025 prepares a separate guarded af-south-1 Cognito staff stack with Essentials,
+required MFA, user-verification-required passkeys, password/TOTP bootstrap,
+admin-only creation/recovery and protected retained identities. Managed login v2,
+a public authorization-code client with short tokens/refresh rotation and an
+API-entry scope are included. Account ID, prefix and exact private-client HTTPS
+redirects are deployment inputs; offline generation rejects unsafe inputs and
+refuses to overwrite reviewed files. CI lints the new template and runs identity
+contracts while preserving existing private-network/role tests and real Redis.
+No account, users, invitation, deployment or AWS permissions are created now.
+
+Staff endpoints and workload activation stay disabled. This is identity resource
+preparation, not complete staff SSO. C4.2b must implement strict access-token/JWKS
+verification, trusted key distribution into isolated ECS, immutable Cognito-subject
+binding to local staff permissions, disable/revocation/session handling, and a
+PKCE/state/nonce reviewer client with approved private HTTPS access. Domain and
+URL availability, actual MFA/enrollment/recovery, private access, CloudTrail and
+end-to-end authorization need separately authorized staging evidence. AppConfig
+two-person approval, callback finality and C3.1/C3.2 operational drills remain.

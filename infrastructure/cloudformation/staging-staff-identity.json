@@ -1,0 +1,287 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Furaia C4.2a dedicated staging staff identity foundation. Does not enable application staff authentication.",
+  "Parameters": {
+    "ExpectedAccountId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}",
+      "Description": "Dedicated staging account ID. Supplied only at deployment time."
+    },
+    "StaffDomainPrefix": {
+      "Type": "String",
+      "MinLength": 3,
+      "MaxLength": 63,
+      "AllowedPattern": "[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])",
+      "Description": "Available regional Cognito prefix. Changing this changes the passkey relying party; choose permanently."
+    },
+    "StaffCallbackUrl": {
+      "Type": "String",
+      "AllowedPattern": "https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?::443)?/[A-Za-z0-9/_~.-]*",
+      "Description": "Exact HTTPS callback of the approved private reviewer client. No query, wildcard or fragment."
+    },
+    "StaffLogoutUrl": {
+      "Type": "String",
+      "AllowedPattern": "https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?::443)?/[A-Za-z0-9/_~.-]*",
+      "Description": "Exact HTTPS signed-out landing URL of the approved private reviewer client."
+    }
+  },
+  "Rules": {
+    "DedicatedAccount": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ExpectedAccountId"
+              },
+              {
+                "Ref": "AWS::AccountId"
+              }
+            ]
+          },
+          "AssertDescription": "Deploy only into the supplied dedicated staging account."
+        }
+      ]
+    },
+    "CapeTown": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "af-south-1"
+            ]
+          },
+          "AssertDescription": "This staging design is for af-south-1."
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "StaffUserPool": {
+      "Type": "AWS::Cognito::UserPool",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "UserPoolName": {
+          "Fn::Sub": "${AWS::StackName}-staff"
+        },
+        "UserPoolTier": "ESSENTIALS",
+        "DeletionProtection": "ACTIVE",
+        "AdminCreateUserConfig": {
+          "AllowAdminCreateUserOnly": true
+        },
+        "UsernameAttributes": [
+          "email"
+        ],
+        "UsernameConfiguration": {
+          "CaseSensitive": false
+        },
+        "Schema": [
+          {
+            "Name": "email",
+            "AttributeDataType": "String",
+            "Required": true,
+            "Mutable": true
+          }
+        ],
+        "UserAttributeUpdateSettings": {
+          "AttributesRequireVerificationBeforeUpdate": [
+            "email"
+          ]
+        },
+        "AutoVerifiedAttributes": [
+          "email"
+        ],
+        "AccountRecoverySetting": {
+          "RecoveryMechanisms": [
+            {
+              "Name": "admin_only",
+              "Priority": 1
+            }
+          ]
+        },
+        "MfaConfiguration": "ON",
+        "EnabledMfas": [
+          "SOFTWARE_TOKEN_MFA"
+        ],
+        "Policies": {
+          "PasswordPolicy": {
+            "MinimumLength": 16,
+            "RequireLowercase": true,
+            "RequireUppercase": true,
+            "RequireNumbers": true,
+            "RequireSymbols": true,
+            "TemporaryPasswordValidityDays": 1
+          },
+          "SignInPolicy": {
+            "AllowedFirstAuthFactors": [
+              "PASSWORD",
+              "WEB_AUTHN"
+            ]
+          }
+        },
+        "WebAuthnUserVerification": "required",
+        "WebAuthnFactorConfiguration": "MULTI_FACTOR_WITH_USER_VERIFICATION",
+        "WebAuthnRelyingPartyID": {
+          "Fn::Sub": "${StaffDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"
+        },
+        "EmailConfiguration": {
+          "EmailSendingAccount": "COGNITO_DEFAULT"
+        },
+        "UserPoolTags": {
+          "Application": "furaia",
+          "Environment": "staging",
+          "Purpose": "staff-identity"
+        }
+      }
+    },
+    "StaffDomain": {
+      "Type": "AWS::Cognito::UserPoolDomain",
+      "Properties": {
+        "Domain": {
+          "Ref": "StaffDomainPrefix"
+        },
+        "UserPoolId": {
+          "Ref": "StaffUserPool"
+        },
+        "ManagedLoginVersion": 2
+      }
+    },
+    "StaffResourceServer": {
+      "Type": "AWS::Cognito::UserPoolResourceServer",
+      "Properties": {
+        "UserPoolId": {
+          "Ref": "StaffUserPool"
+        },
+        "Identifier": "furaia-staff",
+        "Name": "Furaia staff API",
+        "Scopes": [
+          {
+            "ScopeName": "access",
+            "ScopeDescription": "Staff API entry; does not grant business permissions."
+          }
+        ]
+      }
+    },
+    "StaffClient": {
+      "Type": "AWS::Cognito::UserPoolClient",
+      "DependsOn": "StaffResourceServer",
+      "Properties": {
+        "ClientName": {
+          "Fn::Sub": "${AWS::StackName}-reviewer"
+        },
+        "UserPoolId": {
+          "Ref": "StaffUserPool"
+        },
+        "GenerateSecret": false,
+        "AllowedOAuthFlowsUserPoolClient": true,
+        "AllowedOAuthFlows": [
+          "code"
+        ],
+        "AllowedOAuthScopes": [
+          "openid",
+          "email",
+          "furaia-staff/access"
+        ],
+        "SupportedIdentityProviders": [
+          "COGNITO"
+        ],
+        "CallbackURLs": [
+          {
+            "Ref": "StaffCallbackUrl"
+          }
+        ],
+        "DefaultRedirectURI": {
+          "Ref": "StaffCallbackUrl"
+        },
+        "LogoutURLs": [
+          {
+            "Ref": "StaffLogoutUrl"
+          }
+        ],
+        "ExplicitAuthFlows": [
+          "ALLOW_USER_AUTH"
+        ],
+        "PreventUserExistenceErrors": "ENABLED",
+        "EnableTokenRevocation": true,
+        "AccessTokenValidity": 15,
+        "IdTokenValidity": 15,
+        "RefreshTokenValidity": 8,
+        "TokenValidityUnits": {
+          "AccessToken": "minutes",
+          "IdToken": "minutes",
+          "RefreshToken": "hours"
+        },
+        "RefreshTokenRotation": {
+          "Feature": "ENABLED",
+          "RetryGracePeriodSeconds": 0
+        },
+        "AuthSessionValidity": 3,
+        "ReadAttributes": [
+          "email",
+          "email_verified"
+        ],
+        "WriteAttributes": [
+          "email"
+        ]
+      }
+    },
+    "StaffLoginBranding": {
+      "Type": "AWS::Cognito::ManagedLoginBranding",
+      "DependsOn": "StaffDomain",
+      "Properties": {
+        "UserPoolId": {
+          "Ref": "StaffUserPool"
+        },
+        "ClientId": {
+          "Ref": "StaffClient"
+        },
+        "UseCognitoProvidedValues": true
+      }
+    }
+  },
+  "Outputs": {
+    "StaffUserPoolId": {
+      "Value": {
+        "Ref": "StaffUserPool"
+      }
+    },
+    "StaffUserPoolArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "StaffUserPool",
+          "Arn"
+        ]
+      }
+    },
+    "StaffClientId": {
+      "Value": {
+        "Ref": "StaffClient"
+      }
+    },
+    "StaffIssuer": {
+      "Value": {
+        "Fn::Sub": "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${StaffUserPool}"
+      }
+    },
+    "StaffJwksUrl": {
+      "Value": {
+        "Fn::Sub": "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${StaffUserPool}/.well-known/jwks.json"
+      }
+    },
+    "StaffLoginBaseUrl": {
+      "Value": {
+        "Fn::Sub": "https://${StaffDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"
+      }
+    },
+    "StaffRequiredScope": {
+      "Value": "furaia-staff/access"
+    },
+    "ApplicationStaffAuthentication": {
+      "Value": "disabled-pending-C4.2b"
+    }
+  }
+}

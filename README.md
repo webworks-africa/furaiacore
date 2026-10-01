@@ -14,7 +14,7 @@ External gates that are not engineering decisions:
 - **G01/G02** — issuer/sponsor structure and safeguarding model. Legal and CBK.
 - **Real KYC provider** — selection and contract.
 - **Real rail provider** — selection and certification against the provider's actual submission, callback, inquiry, timeout, and settlement semantics.
-- **Staff SSO** — identity provider selection.
+- **Staff SSO** — Cognito is selected in C4; private reviewer access, enrollment/recovery and deployment inputs still need confirmation before activation.
 
 Everything below the "Implemented" heading has tests. Everything below the "Not implemented" heading does not.
 
@@ -461,3 +461,24 @@ migration/code. Hash encoding remains unchanged; this does not add independent
 historical content verification. Run
 `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Audit` first.
 See docs/runbooks/audit-chain.md. Local/CI and staging acceptance remain pending.
+
+
+## C4.2a staging staff identity preparation
+
+A dedicated af-south-1 Cognito staff stack is prepared in
+`infrastructure/cloudformation/staging-staff-identity.json`. It supplies managed
+login v2, required MFA, verified passkeys, password/TOTP bootstrap, admin-only
+creation/recovery, a code-only public client and rotating short-lived sessions.
+No user, invitation, deployment or application authentication is enabled.
+Account ID, prefix and exact private-reviewer HTTPS URLs are required deployment
+inputs; `infrastructure/prepare_staff_identity_parameters.py` prepares them
+offline without replacing an existing reviewed file.
+
+See [ADR-025](docs/adr/ADR-025-staging-staff-identity-foundation.md) and the
+[staff identity runbook](docs/runbooks/staging-staff-identity.md) for acceptance,
+provisioning order, cost assumptions and the remaining C4.2b application work.
+Run `python infrastructure/validate_staging.py` for all three templates and
+contracts. The staff application gate remains disabled until strict token
+verification, trusted JWKS delivery, subject mapping and private reviewer login
+are implemented and verified. Resource existence and template lint do not prove
+operational readiness. Two-person AppConfig controls and staging drills remain.

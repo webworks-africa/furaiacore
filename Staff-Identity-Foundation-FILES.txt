@@ -1,0 +1,11 @@
+infrastructure/cloudformation/staging-staff-identity.json
+infrastructure/prepare_staff_identity_parameters.py
+infrastructure/tests/test_staff_identity.py
+infrastructure/validate_staging.py
+.github/workflows/ci.yml
+docs/adr/ADR-025-staging-staff-identity-foundation.md
+docs/runbooks/staging-staff-identity.md
+docs/adr/ADR-024-audit-chain-serialization.md
+docs/ROADMAP.md
+README.md
+Staff-Identity-Foundation-FILES.txt

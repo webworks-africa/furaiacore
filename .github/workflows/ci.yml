@@ -118,7 +118,7 @@ jobs:
       - name: Install CloudFormation validator
         run: python -m pip install -r infrastructure/requirements.txt
       - name: Validate staging templates
-        run: cfn-lint -r af-south-1 -t infrastructure/cloudformation/staging-foundation.json infrastructure/cloudformation/staging-workloads.json
+        run: cfn-lint -r af-south-1 -t infrastructure/cloudformation/staging-foundation.json infrastructure/cloudformation/staging-workloads.json infrastructure/cloudformation/staging-staff-identity.json
       - name: Test staging contracts
         run: python -m unittest discover -s infrastructure/tests -p 'test_*.py' -v
       - name: Check entrypoint syntax
