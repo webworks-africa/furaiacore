@@ -83,8 +83,8 @@ class StaffIdentityContracts(unittest.TestCase):
 
     def test_token_attributes_and_scope_do_not_supply_business_permissions(self):
         self.assertEqual(['email'], self.client['WriteAttributes'])
-        self.assertEqual(['email', 'email_verified'], self.client['ReadAttributes'])
-        self.assertEqual({'openid', 'email', 'furaia-staff/access'}, set(self.client['AllowedOAuthScopes']))
+        self.assertEqual(['email', 'email_verified', 'sub'], self.client['ReadAttributes'])
+        self.assertEqual({'openid', 'email', 'furaia-staff/access', 'aws.cognito.signin.user.admin'}, set(self.client['AllowedOAuthScopes']))
         types = {resource['Type'] for resource in self.resources.values()}
         self.assertFalse(types & {'AWS::Cognito::IdentityPool', 'AWS::Cognito::UserPoolGroup', 'AWS::Cognito::UserPoolUser', 'AWS::IAM::Role', 'AWS::IAM::Policy', 'AWS::Lambda::Function'})
         self.assertNotIn('LambdaConfig', self.pool)

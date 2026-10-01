@@ -184,7 +184,8 @@
         "AllowedOAuthScopes": [
           "openid",
           "email",
-          "furaia-staff/access"
+          "furaia-staff/access",
+          "aws.cognito.signin.user.admin"
         ],
         "SupportedIdentityProviders": [
           "COGNITO"
@@ -222,7 +223,8 @@
         "AuthSessionValidity": 3,
         "ReadAttributes": [
           "email",
-          "email_verified"
+          "email_verified",
+          "sub"
         ],
         "WriteAttributes": [
           "email"

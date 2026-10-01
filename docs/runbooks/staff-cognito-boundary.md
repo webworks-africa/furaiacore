@@ -144,3 +144,16 @@ rollback drops bindings and their structural protection; do not roll it back
 after real bindings exist without authorization, evidence preservation and an
 identity recovery plan. Stop any future consumers before changing schema. Do not
 weaken uniqueness, immutable history, grants or token tests to bypass a failure.
+
+
+## Session-validity amendment (ADR-027)
+
+The prepared resolver now also requires an enabled, successful Cognito GetUser
+check on every call and exact returned sub. Tokens require both the API-entry
+scope and aws.cognito.signin.user.admin. The undeployed reviewer client adds
+that reserved scope and sub read access; existing business permissions remain
+local. The scope permits Cognito self-service operations as documented in
+ADR-027. STAFF_COGNITO_SESSION_CHECK_ENABLED defaults false; this flag does not
+activate HTTP routes or staging workloads. Live checks, private connectivity,
+key distribution and complete reviewer login remain pending. Automated tests
+replace only the AWS service boundary; no AWS calls are made by the test suite.

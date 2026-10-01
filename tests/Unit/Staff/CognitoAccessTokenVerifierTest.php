@@ -60,6 +60,8 @@ final class CognitoAccessTokenVerifierTest extends TestCase
         yield 'missing use' => [['token_use' => null]];
         yield 'scope substring' => [['scope' => 'furaia-staff/access-extra']];
         yield 'scope array' => [['scope' => ['furaia-staff/access']]];
+        yield 'session scope absent' => [['scope' => 'openid email furaia-staff/access']];
+        yield 'session scope substring' => [['scope' => 'furaia-staff/access aws.cognito.signin.user.admin-extra']];
         yield 'scope absent' => [['scope' => null]];
         yield 'subject not UUID' => [['sub' => 'email@example.test']];
         yield 'no subject' => [['sub' => null]];

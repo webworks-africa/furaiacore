@@ -470,7 +470,7 @@ infrastructure 24 cases; governance 158 / 521; full suite 447 / 2,997, no skips.
 Pint (349 files), PHPStan, audit and diff checks passed. Both CI jobs green,
 confirmed by the user. No Cognito resources or staff access have been activated.
 
-### C4.2b1 Cognito signature and subject boundary — prepared; acceptance pending
+### C4.2b1 Cognito signature and subject boundary — locally and CI verified
 
 ADR-026 adds firebase/php-jwt 7.2.1, strict access-token signature/claim checks
 and operator-controlled local public-key bundle reading. Exact issuer/client/
@@ -491,3 +491,29 @@ activation flags and the 90-second governance bound are unchanged. C4.2b2 must
 add actual revocation/session checks, supervised key distribution and private
 PKCE reviewer login/HTTP integration before staff SSO can be activated. AppConfig
 dual approval, callback finality and actual staging/SNS evidence remain pending.
+
+
+C4.2b1 acceptance passed on 2026-10-01: verifier 30 / 108; identity mapping
+12 / 137; full suite 489 / 3,242, no skips; Pint (358 files), PHPStan and
+diff checks passed. The user confirmed both CI jobs green. The test-only bundled
+OpenSSL configuration also verified real RSA generation/export on Windows.
+HTTP activation and staging evidence remain pending.
+
+### C4.2b2 Cognito session validity — prepared; acceptance pending
+
+ADR-027 adds a bearer-authorized SDK GetUser transport with a fixed regional
+endpoint, no IAM credential discovery, zero retries and bounded HTTP timeouts.
+The prepared resolver requires a fresh positive subject match on every call;
+Cognito revocation, unavailable/throttled service, malformed response or token
+expiry deny access without cached approval. Signature/issuer/client/scopes remain
+required before an AWS call. Local ACTIVE status, immutable binding and scoped
+business permissions still apply. The session check defaults disabled and HTTP
+staff authentication/workload activation remain unchanged.
+
+The undeployed Cognito template adds the reserved self-service scope required
+for GetUser and explicit sub read access. This scope can also authorize Cognito
+self-service operations; it never grants Furaia business permissions. Its risk
+and staging tests are documented. Key distribution, private PKCE/state/nonce
+client, HTTP integration, private Cognito connectivity, authorized provisioning
+and real revocation/disable/logout evidence remain separate work. C3.1/C3.2
+operational completion, AppConfig dual approval and live-money gates remain pending.

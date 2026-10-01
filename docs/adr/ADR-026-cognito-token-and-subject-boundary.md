@@ -156,3 +156,16 @@ cases could not execute here; full-suite attempt returned 489 cases, 321 errors
 and 50 skips without database/Redis services. No PostgreSQL/full-suite pass is
 claimed, and those skips do not satisfy acceptance. Require user no-skip output
 and both CI jobs before proceeding to C4.2b2.
+
+
+## Session-validity amendment (ADR-027)
+
+The prepared resolver now also requires an enabled, successful Cognito GetUser
+check on every call and exact returned sub. Tokens require both the API-entry
+scope and aws.cognito.signin.user.admin. The undeployed reviewer client adds
+that reserved scope and sub read access; existing business permissions remain
+local. The scope permits Cognito self-service operations as documented in
+ADR-027. STAFF_COGNITO_SESSION_CHECK_ENABLED defaults false; this flag does not
+activate HTTP routes or staging workloads. Live checks, private connectivity,
+key distribution and complete reviewer login remain pending. Automated tests
+replace only the AWS service boundary; no AWS calls are made by the test suite.

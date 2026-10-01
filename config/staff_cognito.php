@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 // Preparation services only. These settings do not activate StaffAuthMiddleware.
 return [
+    'session_check_enabled' => (bool) env('STAFF_COGNITO_SESSION_CHECK_ENABLED', false),
     'issuer' => (string) env('STAFF_COGNITO_ISSUER', ''),
     'client_id' => (string) env('STAFF_COGNITO_CLIENT_ID', ''),
     'jwks_bundle_path' => (string) env('STAFF_COGNITO_JWKS_BUNDLE_PATH', ''),

@@ -16,10 +16,12 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Infrastructure\Staff\CognitoAccessTokenVerifier;
+use Infrastructure\Staff\Contracts\CognitoUserApi;
 use Infrastructure\Staff\TrustedCognitoKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Uid\Uuid;
 use Tests\Support\CognitoTokenFixture;
+use Tests\Support\FakeCognitoUserApi;
 use Tests\TestCase;
 
 final class CognitoStaffIdentityTest extends TestCase
@@ -27,6 +29,8 @@ final class CognitoStaffIdentityTest extends TestCase
     use RefreshDatabase;
 
     private string $path;
+
+    private FakeCognitoUserApi $cognitoApi;
 
     private StaffUser $staff;
 
@@ -45,10 +49,13 @@ final class CognitoStaffIdentityTest extends TestCase
         $this->path = $path;
         file_put_contents($this->path, CognitoTokenFixture::shared()->bundle());
         config([
+            'staff_cognito.session_check_enabled' => true,
             'staff_cognito.issuer' => CognitoTokenFixture::ISSUER,
             'staff_cognito.client_id' => CognitoTokenFixture::CLIENT,
             'staff_cognito.jwks_bundle_path' => $this->path,
         ]);
+        $this->cognitoApi = new FakeCognitoUserApi;
+        $this->app->instance(CognitoUserApi::class, $this->cognitoApi);
         $this->staff = StaffUser::create([
             'display_name' => 'Cognito test staff', 'email_ref' => 'same-email@example.test', 'status' => 'ACTIVE',
         ]);
@@ -87,7 +94,44 @@ final class CognitoStaffIdentityTest extends TestCase
 
     private function resolve(?string $token = null): ?StaffPrincipal
     {
-        return $this->asRuntime(fn (): ?StaffPrincipal => app(ResolveCognitoStaffIdentity::class)->resolve($token ?? CognitoTokenFixture::shared()->token()));
+        $token ??= CognitoTokenFixture::shared()->token();
+        $identity = app(CognitoAccessTokenVerifier::class)->verify($token);
+        if ($identity !== null) {
+            $this->cognitoApi->response = ['UserAttributes' => [['Name' => 'sub', 'Value' => $identity->subject]]];
+        }
+
+        return $this->asRuntime(fn (): ?StaffPrincipal => app(ResolveCognitoStaffIdentity::class)->resolve($token));
+    }
+
+    public function test_cognito_failure_denies_resolution_and_recovery_rechecks_service(): void
+    {
+        $api = $this->cognitoApi;
+        $this->assertNotNull($this->resolve());
+        $api->failure = new \RuntimeException('Simulated revoked token or service outage');
+        $this->assertNull($this->resolve());
+        $api->failure = null;
+        $this->assertNotNull($this->resolve());
+        $this->assertSame(3, $api->calls);
+    }
+
+    public function test_disabled_session_check_denies_known_identity_without_aws_call(): void
+    {
+        config(['staff_cognito.session_check_enabled' => false]);
+        $this->assertNull($this->resolve());
+        $this->assertSame(0, $this->cognitoApi->calls);
+    }
+
+    public function test_invalid_signature_does_not_reach_cognito(): void
+    {
+        $this->assertNull($this->resolve('invalid-token'));
+        $this->assertSame(0, $this->cognitoApi->calls);
+    }
+
+    public function test_cognito_subject_mismatch_denies_known_binding_under_runtime_role(): void
+    {
+        $this->cognitoApi->response = ['UserAttributes' => [['Name' => 'sub', 'Value' => '44444444-4444-4444-8444-444444444444']]];
+        $this->assertNull($this->asRuntime(fn () => app(ResolveCognitoStaffIdentity::class)->resolve(CognitoTokenFixture::shared()->token())));
+        $this->assertSame(1, $this->cognitoApi->calls);
     }
 
     public function test_registered_services_resolve_explicit_binding_under_runtime_role(): void

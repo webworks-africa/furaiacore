@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use Aws\AppConfigData\AppConfigDataClient as AwsAppConfigDataClient;
+use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
 use Domain\Adjustments\Services\ExecuteAdjustment;
 use Domain\Adjustments\Services\ExecuteAdjustmentCase;
 use Domain\Adjustments\Services\ProposeAdjustment;
@@ -66,6 +67,9 @@ use Infrastructure\Governance\GovernanceRefresher;
 use Infrastructure\Governance\RedisFlagSnapshotStore;
 use Infrastructure\Governance\SdkAppConfigDataApi;
 use Infrastructure\Staff\CognitoAccessTokenVerifier;
+use Infrastructure\Staff\CognitoSessionCheck;
+use Infrastructure\Staff\Contracts\CognitoUserApi;
+use Infrastructure\Staff\SdkCognitoUserApi;
 use Infrastructure\Staff\TrustedCognitoKeys;
 use RuntimeException;
 
@@ -120,6 +124,20 @@ final class DomainServiceProvider extends ServiceProvider
             keys: $app->make(TrustedCognitoKeys::class),
             issuer: (string) config('staff_cognito.issuer', ''),
             clientId: (string) config('staff_cognito.client_id', ''),
+        ));
+        $this->app->singleton(CognitoUserApi::class, fn () => new SdkCognitoUserApi(
+            new CognitoIdentityProviderClient([
+                'region' => 'af-south-1',
+                'version' => '2016-04-18',
+                // GetUser is bearer-token authorized, not IAM/SigV4 authorized.
+                'credentials' => false,
+                'retries' => 0,
+                'http' => ['timeout' => 5, 'connect_timeout' => 2],
+            ]),
+        ));
+        $this->app->singleton(CognitoSessionCheck::class, fn ($app) => new CognitoSessionCheck(
+            api: $app->make(CognitoUserApi::class),
+            enabled: (bool) config('staff_cognito.session_check_enabled', false),
         ));
         $this->app->singleton(ResolveCognitoStaffIdentity::class);
 

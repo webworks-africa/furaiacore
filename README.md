@@ -500,3 +500,14 @@ trusted bundle format. These internal services do not change HTTP staff
 authentication or activate staging. Actual Cognito revocation/session checks,
 trusted key distribution and private reviewer login/middleware integration
 remain required in C4.2b2. No real identity, AWS operation or deployment occurs.
+
+
+### Prepared Cognito session validity (C4.2b2)
+
+The prepared staff identity resolver combines real JWT verification and immutable
+local binding with a fresh Cognito GetUser subject check. Disabled checking,
+revocation, service errors and malformed/mismatched responses deny without cached
+approval. Production transport is the AWS SDK; automated tests replace only the
+service boundary. HTTP activation remains disabled. See
+[ADR-027](docs/adr/ADR-027-cognito-session-validity.md) and the
+[session acceptance runbook](docs/runbooks/staff-cognito-session.md).

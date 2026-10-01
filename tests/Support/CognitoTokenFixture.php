@@ -67,7 +67,7 @@ final class CognitoTokenFixture
         $now = time();
         $claims = array_replace([
             'iss' => self::ISSUER, 'client_id' => self::CLIENT, 'token_use' => 'access',
-            'scope' => 'openid email furaia-staff/access', 'sub' => self::SUBJECT,
+            'scope' => 'openid email furaia-staff/access aws.cognito.signin.user.admin', 'sub' => self::SUBJECT,
             'jti' => '22222222-2222-4222-8222-222222222222',
             'origin_jti' => '33333333-3333-4333-8333-333333333333',
             'iat' => $now - 10, 'exp' => $now + 890, 'auth_time' => $now - 20,

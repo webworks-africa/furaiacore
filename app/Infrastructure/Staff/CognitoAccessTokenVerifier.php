@@ -51,7 +51,8 @@ final readonly class CognitoAccessTokenVerifier
                 || ($claims->client_id ?? null) !== $this->clientId
                 || ($claims->token_use ?? null) !== 'access'
                 || ! isset($claims->scope) || ! is_string($claims->scope)
-                || ! in_array($this->requiredScope, explode(' ', $claims->scope), true)) {
+                || ! in_array($this->requiredScope, explode(' ', $claims->scope), true)
+                || ! in_array('aws.cognito.signin.user.admin', explode(' ', $claims->scope), true)) {
                 return null;
             }
             foreach (['sub', 'jti', 'origin_jti'] as $field) {
