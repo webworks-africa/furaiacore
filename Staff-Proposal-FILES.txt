@@ -1,0 +1,8 @@
+app/Domain/Staff/Services/MakerCheckerService.php
+tests/Feature/Staff/ProposalAuthorizationTest.php
+tests/Feature/Staff/ExecutionAuthorizationTest.php
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-018-runtime-manual-adjustment-references.md
+docs/adr/ADR-019-maker-checker-proposal-authorization.md
+Staff-Proposal-FILES.txt

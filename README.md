@@ -360,13 +360,26 @@ PT-15 still has a direct journal reference UPDATE
 runtime defect, recorded separately. Staging workloads remain disabled.
 
 
-### Runtime-role PT-15 preparation
+### Runtime-role PT-15
 
 ADR-018 inserts maker-checker references with the journal draft and removes
 ExecuteAdjustment's direct posted-journal UPDATE. JournalDraft reference fields
 default null for other callers; Journal allows these existing columns during
 creation. No migration or grant change. Run
 `php vendor/bin/phpunit --fail-on-skipped tests/Feature/Adjustments` first.
-The new tests use real PostgreSQL and the existing SET ROLE harness. Local and
-CI acceptance are pending; staging workloads remain disabled. Proposal-time
+The new tests use real PostgreSQL and the existing SET ROLE harness. Local
+acceptance passed (368 tests / 1,985 assertions, no skips); CI passed, confirmed
+2026-10-01. Staging workloads remain disabled. Proposal-time
 adjustment authorization remains separate work before exposing staff endpoints.
+
+
+### Maker-checker proposal authorization preparation
+
+ADR-019 adds current staff PROPOSE authorization to the shared proposal service
+before creating a case. It uses the requested resource ID, tenant and legal
+entity, with existing role permissions. No migration or new grants. Run
+`php vendor/bin/phpunit --fail-on-skipped tests/Feature/Staff` first.
+Local and CI acceptance remain pending. Reconciliation resource-to-scope binding
+is still missing: its exception model has no authoritative scope columns, so
+supplied-scope authorization alone does not prove tenant isolation for exceptions.
+Staff endpoints and staging activation remain pending.

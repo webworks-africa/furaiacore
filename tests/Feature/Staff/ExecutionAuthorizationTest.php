@@ -42,6 +42,7 @@ final class ExecutionAuthorizationTest extends TestCase
         $this->maker = $this->staff('Maker');
         $this->checker = $this->staff('Checker');
         $this->grant($this->maker, 'FINANCE_CONTROLLER');
+        $this->grant($this->maker, 'RECONCILIATION_ANALYST');
         $this->grant($this->checker, 'OPERATIONS_APPROVER');
         DB::unprepared((string) file_get_contents(base_path('database/grants/furaia_app.sql')));
         $this->asRuntime(static fn (): int => 0);
@@ -98,7 +99,7 @@ final class ExecutionAuthorizationTest extends TestCase
     private function approvedCase(string $kind = 'KYC_TRANSITION', string $resource = 'kyc_transition'): MakerCheckerCase
     {
         $service = app(MakerCheckerService::class);
-        // The generic proposal is a fixture; approval and execution use runtime.
+        // Proposal uses current scoped permissions; approval/execution use runtime.
         $case = $service->propose(
             principal: $this->principal($this->maker),
             kind: $kind,

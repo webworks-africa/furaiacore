@@ -37,23 +37,40 @@ final class MakerCheckerService
         array $payload,
         int $ttlHours,
     ): MakerCheckerCase {
-        $canonical = $this->canonicalJson($payload);
-        $hash = hash('sha256', $canonical);
+        return DB::transaction(function () use ($principal, $kind, $resourceKind, $resourceId, $tenantId, $legalEntityId, $payload, $ttlHours): MakerCheckerCase {
+            $decision = $this->authorization->authorize(
+                principal: $principal,
+                resource: new ResourceRef(
+                    resourceKind: $resourceKind,
+                    resourceId: $resourceId,
+                    tenantId: $tenantId,
+                    legalEntityId: $legalEntityId,
+                ),
+                action: StaffAction::PROPOSE,
+            );
 
-        return MakerCheckerCase::create([
-            'id' => Uuid::v7()->toRfc4122(),
-            'kind' => $kind,
-            'resource_kind' => $resourceKind,
-            'resource_id' => $resourceId,
-            'tenant_id' => $tenantId,
-            'legal_entity_id' => $legalEntityId,
-            'payload' => $payload,
-            'payload_sha256' => $hash,
-            'state' => MakerCheckerState::PROPOSED,
-            'proposed_by' => $principal->staffUserId,
-            'version' => 0,
-            'expires_at' => now()->addHours($ttlHours),
-        ]);
+            if (! $decision->allowed) {
+                throw new \RuntimeException('Authorization denied: '.$decision->reason);
+            }
+
+            $canonical = $this->canonicalJson($payload);
+            $hash = hash('sha256', $canonical);
+
+            return MakerCheckerCase::create([
+                'id' => Uuid::v7()->toRfc4122(),
+                'kind' => $kind,
+                'resource_kind' => $resourceKind,
+                'resource_id' => $resourceId,
+                'tenant_id' => $tenantId,
+                'legal_entity_id' => $legalEntityId,
+                'payload' => $payload,
+                'payload_sha256' => $hash,
+                'state' => MakerCheckerState::PROPOSED,
+                'proposed_by' => $principal->staffUserId,
+                'version' => 0,
+                'expires_at' => now()->addHours($ttlHours),
+            ]);
+        });
     }
 
     public function approve(

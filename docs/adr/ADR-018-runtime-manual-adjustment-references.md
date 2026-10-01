@@ -1,7 +1,7 @@
 # ADR-018: Insert PT-15 references before posting
 
 Date: 2026-10-01
-Status: Prepared; local PostgreSQL and CI acceptance pending
+Status: Accepted; locally and CI verified, staging pending
 
 ## Context and decision
 
@@ -74,3 +74,12 @@ adjustment PHPUnit invocation failed before tests ran with the existing
 AssertionSucceededSubscriber bootstrap error. PostgreSQL is unavailable here.
 No passing or skipped database tests are claimed. Windows PHP 8.2 PostgreSQL
 results and both CI jobs remain required acceptance evidence.
+
+
+## Acceptance evidence — 2026-10-01
+
+User-reported adjustments 18 tests / 185 assertions; regressions 209 tests / 878
+assertions; full suite 368 tests / 1,985 assertions, no skips. Pint 336 files,
+PHPStan, locked audit and diff checks passed. CI was confirmed green. This
+supersedes preparation status; proposal authorization and staging remain
+separate. ADR-019 subsequently prepares the shared proposal check.

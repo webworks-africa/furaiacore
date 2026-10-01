@@ -289,7 +289,7 @@ This batch does not resolve that defect or revocation races after an authorizati
 read. Recovery, audit serialization, Cognito/AppConfig and staging exercises remain.
 
 
-### Runtime-role PT-15 references — prepared, local and CI pending
+### Runtime-role PT-15 references — locally and CI verified
 
 ADR-018 adds optional JournalDraft reference fields, their Journal fillable
 entries and initial INSERT values; ExecuteAdjustment supplies its maker-checker
@@ -297,8 +297,10 @@ reference instead of directly updating the posted journal. No migration or
 grant change. Eleven mandatory real PostgreSQL runtime tests cover actual
 proposal/approval/execution, linked balanced posting, disabled FINAL replay,
 blocked same-key retry/recovery, guards, overflow rollback, outer rollback and
-reference UPDATE denial. Run adjustments first, ledger/staff/governance/transfer
-regressions and full batch acceptance before code verification.
+reference UPDATE denial. Local acceptance passed: adjustments 18 tests / 185
+assertions; regressions 209 tests / 878 assertions; full suite 368 tests / 1,985
+assertions, no skips. Pint (336 files), PHPStan, audit and diff checks passed.
+The user confirmed green CI on 2026-10-01. Staging verification remains pending.
 
 Inspection also found ProposeAdjustment delegates to generic MakerCheckerService
 proposal without checking current staff permission/status/scope. KYC proposal
@@ -306,3 +308,23 @@ performs its own authorization, but the generic proposal service does not.
 Execution-time authorization is verified; proposal authorization requires a
 separate related repair before staff endpoint activation. Recovery, audit-chain
 serialization, refresher --once, Cognito/AppConfig and staging evidence remain.
+
+
+### Maker-checker proposal authorization — prepared, local and CI pending
+
+ADR-019 authorizes current PROPOSE rights in MakerCheckerService before payload
+freezing and case INSERT, inside one transaction. This covers adjustment,
+reconciliation, KYC delegation and direct generic callers without new roles,
+permissions or migration. Twelve new mandatory runtime-role test cases cover
+supported proposal resources and status/grant/scope/resource/permission denial,
+including the real adjustment wrapper. The executor fixture now has actual
+proposal rights; existing assertions remain intact. Run staff and all wrapper
+regressions, then Pint/PHPStan/full suite/audit and both CI jobs.
+
+Reconciliation exceptions lack authoritative tenant/legal-entity columns. The
+new check authorizes the supplied scope, not an independent binding of that
+scope to the exception. Resolve authoritative resource scope before exposing
+staff resolution endpoints; do not claim cross-tenant exception isolation from
+this repair. Existing role mutation capabilities remain trusted application
+capabilities. Recovery, audit serialization, refresher --once, staff identity,
+AppConfig controls and staging evidence remain outstanding.
