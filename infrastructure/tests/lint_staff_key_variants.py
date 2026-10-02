@@ -1,5 +1,6 @@
 """Lint both sharing branches with synthetic typed inputs. Never deployment parameters."""
 import json
+import itertools
 from pathlib import Path
 import subprocess
 import sys
@@ -21,6 +22,7 @@ def main():
         'ImageUri': account + '.dkr.ecr.' + region + '.amazonaws.com/validation@sha256:' + 'a' * 64,
         'StaffPoolId': 'af-south-1_ValidationOnly', 'StaffKeyKmsKeyId': key_id,
         'StaffKeyReaderRoleName': 'validation-api-role',
+        'StaffSessionInvokerRoleName': 'validation-api-role', 'StaffSessionEndpointId': 'vpce-00000001',
         'Cluster': arn + 'ecs:' + region + ':' + account + ':cluster/validation',
         'AppA': 'subnet-00000001', 'AppB': 'subnet-00000002',
         'Targets': arn + 'elasticloadbalancing:' + region + ':' + account + ':targetgroup/validation/0000000000000000',
@@ -37,11 +39,15 @@ def main():
         for filename in ['staging-foundation.json', 'staging-workloads.json']:
             template_path = ROOT / 'infrastructure/cloudformation' / filename
             template = json.loads(template_path.read_text())
-            for enabled in [False, True]:
+            for enabled, session_enabled in itertools.product([False, True], repeat=2):
                 values = []
                 for name, definition in template['Parameters'].items():
                     if name in ['StaffKeysEnabled', 'StaffKeyReadsEnabled']:
                         value = str(enabled).lower()
+                    elif name in ['StaffSessionInvokeEnabled', 'StaffSessionBrokerEnabled']:
+                        value = str(session_enabled).lower()
+                    elif not session_enabled and name in ['StaffSessionInvokerRoleName', 'StaffSessionEndpointId']:
+                        value = ''
                     elif not enabled and name in ['StaffPoolId', 'StaffKeyKmsKeyId', 'StaffKeyReaderRoleName']:
                         value = ''
                     elif name in inputs:
@@ -57,7 +63,7 @@ def main():
                 subprocess.run([sys.executable, '-c', 'from cfnlint.runner import main; main()',
                                 '-r', region, '--parameter-files', str(parameters), '--', str(template_path)],
                                cwd=ROOT, check=True, timeout=120)
-    print('Enabled/disabled sharing template lint passed with synthetic inputs. No AWS calls or deployment files created.')
+    print('All key-sharing/session-invocation combinations lint passed with synthetic inputs. No AWS calls or deployment files created.')
 
 
 if __name__ == '__main__':

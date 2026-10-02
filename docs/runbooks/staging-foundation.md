@@ -197,3 +197,14 @@ The workload helper can accept `--staff-key-outputs`; it validates reviewed expo
 refuses overwrite and ALWAYS writes counts zero, acceptance pending and key sharing
 false. Inspect that runbook's additional inputs, shared task IAM/network boundary,
 headroom/cost drivers and actual staging evidence before deployment.
+
+## Prepared private staff session invocation
+
+ADR-033 adds a separate optional Lambda interface endpoint with API-only TCP 443,
+exact role/function policy and endpoint-pinned API Invoke permission. Defaults
+remain disabled and service counts zero. Use the staged order in
+`private-staff-session-invocation.md`: obtain the zero-count API role first,
+create the reviewed endpoint next, then opt in to the workload grant using its
+actual ID. Managed login remains, HTTP/session activation and actual staging
+verification remain pending. The endpoint has per-AZ hourly/data charges even
+when workloads and broker execution are disabled. No resources are created now.

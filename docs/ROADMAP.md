@@ -627,7 +627,7 @@ CA hash, audit and both isolated container checks passed. Complete local script
 reported success. The user confirmed green CI. This supersedes the earlier
 Windows-failure acceptance status. Actual AWS/Fargate evidence remains pending.
 
-### C4.2b4a bounded staging session broker — prepared; acceptance pending
+### C4.2b4a bounded staging session broker — locally and CI verified
 
 ADR-032 preserves managed login, as selected by the user on 2026-10-02. AWS's
 PrivateLink guide currently has conflicting domain-enabled pool guidance; direct
@@ -654,3 +654,39 @@ database errors and 50 real-Redis skips (548 cases); Docker is unavailable.
 Required local complete no-skip/image checks and both CI jobs remain pending.
 Composer audit also could not refresh here: Packagist proxy timeout (exit 100).
 The lock is unchanged; fresh local/CI audit remains required.
+
+
+C4.2b4a complete acceptance passed on 2026-10-02: full suite 548 / 3,516
+without skips, all 77 infrastructure contracts, template/branch lint/CA hash,
+PHPStan, audit and both isolated image checks. The user confirmed green CI.
+This supersedes preparation-workspace missing-service/audit limitations; real
+AWS authorization, revocation, latency and complete staff HTTP remain pending.
+
+### C4.2b4b private broker invocation — prepared; acceptance pending
+
+ADR-033 adds optional API-only security-group connectivity to a new Lambda
+interface endpoint, exact task-role/function endpoint policy and exact-function
+Invoke IAM pinned to the reviewed endpoint ID. The real PHP transport uses only
+ECS workload credentials, fixed af-south-1 TLS, synchronous requests, no retries,
+proxy, redirect, log tail or cached authorization. Strict bounded response
+validation rejects service errors, malformed/duplicate keys and subject mismatch.
+Unknown/unsafe transports fail closed. Existing direct transport remains the
+default; broker opt-in does not enable session/HTTP authentication or service counts.
+
+Inputs are reviewed exports with account/region/function/endpoint guards and
+refusal to overwrite; helpers still emit only disabled zero-count parameters.
+Key sharing and invocation are independently tested/linted in all combinations.
+API and receiver still share a task role/ENI; per-container isolation is not claimed.
+Complete local/CI acceptance is pending. Actual endpoint/DNS/IAM/Fargate behavior,
+revocation/throttle/timeout evidence and costs require authorized staging checks.
+Private reviewer PKCE/HTTP integration, AppConfig dual approval, C3.1/C3.2
+operational exercises and live-money gates remain. No AWS calls or deployment occur.
+
+
+C4.2b4b preparation-environment checks passed: focused PHP 27 / 117; expanded
+Staff/key/binding regressions 112 / 465; all 88 infrastructure contracts,
+all eight key/session template combinations, CA hash, Pint and PHPStan.
+The full-suite attempt cannot meet acceptance here: 575 cases, 325 database
+errors and 50 real-Redis skips, exit 2. Docker is unavailable. Composer audit
+could not refresh (Packagist proxy timeout, exit 100); lock/dependencies unchanged.
+Complete Windows no-skip/image/audit checks and both CI jobs remain required.

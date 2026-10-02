@@ -127,6 +127,21 @@
       "Default": "",
       "AllowedPattern": "^$|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",
       "Description": "UUID of publisher KMS key; ARN is derived from the guarded deployment account and region"
+    },
+    "StaffSessionBrokerEnabled": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Description": "Opt in to private Invoke transport/IAM only; session and HTTP activation stay disabled."
+    },
+    "StaffSessionEndpointId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|vpce-[a-f0-9]+",
+      "Description": "Actual private Lambda endpoint ID from reviewed foundation outputs; pins Invoke IAM."
     }
   },
   "Rules": {
@@ -256,6 +271,33 @@
             ]
           },
           "AssertDescription": "StaffKeyKmsKeyId is required when staff key distribution is enabled."
+        }
+      ]
+    },
+    "StaffSessionInputs": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "StaffSessionBrokerEnabled"
+          },
+          "true"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "StaffSessionEndpointId"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Enabled broker transport requires the actual private endpoint ID."
         }
       ]
     }
@@ -405,10 +447,31 @@
             [
               {
                 "Ref": "ApiStaffKeyReadPolicy"
+              },
+              {
+                "Fn::If": [
+                  "StaffSessionBrokerEnabled",
+                  {
+                    "Ref": "ApiStaffSessionInvokePolicy"
+                  },
+                  {
+                    "Ref": "AWS::NoValue"
+                  }
+                ]
               }
             ],
             {
-              "Ref": "AWS::NoValue"
+              "Fn::If": [
+                "StaffSessionBrokerEnabled",
+                [
+                  {
+                    "Ref": "ApiStaffSessionInvokePolicy"
+                  }
+                ],
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
             }
           ]
         }
@@ -625,6 +688,46 @@
               {
                 "Name": "STAFF_COGNITO_JWKS_MAX_AGE_SECONDS",
                 "Value": "3600"
+              },
+              {
+                "Name": "STAFF_COGNITO_SESSION_TRANSPORT",
+                "Value": {
+                  "Fn::If": [
+                    "StaffSessionBrokerEnabled",
+                    "broker",
+                    "direct"
+                  ]
+                }
+              },
+              {
+                "Name": "STAFF_COGNITO_SESSION_BROKER_ENABLED",
+                "Value": {
+                  "Ref": "StaffSessionBrokerEnabled"
+                }
+              },
+              {
+                "Name": "STAFF_COGNITO_SESSION_BROKER_ACCOUNT",
+                "Value": {
+                  "Fn::If": [
+                    "StaffSessionBrokerEnabled",
+                    {
+                      "Ref": "ExpectedAccountId"
+                    },
+                    ""
+                  ]
+                }
+              },
+              {
+                "Name": "STAFF_COGNITO_SESSION_BROKER_ARN",
+                "Value": {
+                  "Fn::If": [
+                    "StaffSessionBrokerEnabled",
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:furaia-staff-session-${AWS::AccountId}-${AWS::Region}"
+                    },
+                    ""
+                  ]
+                }
               }
             ],
             "Secrets": [
@@ -2508,6 +2611,39 @@
           ]
         }
       }
+    },
+    "ApiStaffSessionInvokePolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Condition": "StaffSessionBrokerEnabled",
+      "Properties": {
+        "Description": "Exact staff broker Invoke only through reviewed private endpoint",
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "lambda:InvokeFunction"
+              ],
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:furaia-staff-session-${AWS::AccountId}-${AWS::Region}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:furaia-staff-session-${AWS::AccountId}-${AWS::Region}:$LATEST"
+                }
+              ],
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceVpce": {
+                    "Ref": "StaffSessionEndpointId"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "Outputs": {
@@ -2562,6 +2698,11 @@
           "Receiver sharing disabled."
         ]
       }
+    },
+    "StaffSessionInvokerRoleName": {
+      "Value": {
+        "Ref": "ApiTaskRole"
+      }
     }
   },
   "Conditions": {
@@ -2569,6 +2710,14 @@
       "Fn::Equals": [
         {
           "Ref": "StaffKeysEnabled"
+        },
+        "true"
+      ]
+    },
+    "StaffSessionBrokerEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "StaffSessionBrokerEnabled"
         },
         "true"
       ]

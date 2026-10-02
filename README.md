@@ -567,3 +567,17 @@ added. See `docs/adr/ADR-032-staging-staff-session-broker.md` and
 `docs/runbooks/staff-session-broker.md`. Run focused offline checks with
 `python -m unittest discover -s infrastructure/tests -p test_staff_session_broker.py -v`;
 `python infrastructure/validate_staging.py` includes the new template and tests.
+
+### Prepared private staff session invocation
+
+Optional `StaffSessionInvokeEnabled` foundation wiring creates a dedicated
+private Lambda interface endpoint for the exact API task role and staff broker.
+Optional `StaffSessionBrokerEnabled` workload wiring attaches only exact-function
+Invoke permission pinned to the reviewed endpoint ID, and selects the real ECS
+credential PHP transport. Both default false. Staff HTTP/session checking and
+service counts stay disabled; key-sharing controls remain independent.
+See `docs/adr/ADR-033-private-staff-session-invocation.md` and
+`docs/runbooks/private-staff-session-invocation.md` for inputs, staged provisioning
+order, cost units, the shared task-role boundary and pending real AWS evidence.
+Run complete local acceptance with
+`powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/tests/verify_staff_session_wiring.ps1`.

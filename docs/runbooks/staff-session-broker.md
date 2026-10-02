@@ -81,3 +81,13 @@ Avoid Lambda console test events, saved CLI payload files and debug HTTP logging
 containing live tokens. Use a reviewed ephemeral client in the wiring/HTTP batch;
 this runbook provides no live-token invocation command. Lambda platform/runtime
 behavior and Cognito SDK behavior must be verified; offline fakes do not prove it.
+
+## Private invocation wiring prepared
+
+ADR-033 and `private-staff-session-invocation.md` now prepare the conditional
+Lambda interface endpoint, endpoint-pinned API Invoke policy and real PHP
+transport. This supersedes the earlier instruction to implement that component
+before provisioning. Its acceptance and actual staging path remain pending;
+broker/HTTP/session activation stays disabled. Complete the documented staged
+role-to-endpoint-to-workload review order; do not invent endpoint IDs or enable
+counts to bypass it.

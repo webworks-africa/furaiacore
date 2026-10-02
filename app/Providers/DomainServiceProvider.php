@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use Aws\AppConfigData\AppConfigDataClient as AwsAppConfigDataClient;
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
+use Aws\Lambda\LambdaClient;
 use Domain\Adjustments\Services\ExecuteAdjustment;
 use Domain\Adjustments\Services\ExecuteAdjustmentCase;
 use Domain\Adjustments\Services\ProposeAdjustment;
@@ -69,6 +70,7 @@ use Infrastructure\Governance\SdkAppConfigDataApi;
 use Infrastructure\Staff\CognitoAccessTokenVerifier;
 use Infrastructure\Staff\CognitoSessionCheck;
 use Infrastructure\Staff\Contracts\CognitoUserApi;
+use Infrastructure\Staff\LambdaCognitoUserApi;
 use Infrastructure\Staff\SdkCognitoUserApi;
 use Infrastructure\Staff\TrustedCognitoKeys;
 use RuntimeException;
@@ -125,16 +127,35 @@ final class DomainServiceProvider extends ServiceProvider
             issuer: (string) config('staff_cognito.issuer', ''),
             clientId: (string) config('staff_cognito.client_id', ''),
         ));
-        $this->app->singleton(CognitoUserApi::class, fn () => new SdkCognitoUserApi(
-            new CognitoIdentityProviderClient([
-                'region' => 'af-south-1',
-                'version' => '2016-04-18',
+        $this->app->singleton(CognitoUserApi::class, function (): CognitoUserApi {
+            $transport = (string) config('staff_cognito.session_transport', 'direct');
+            if ($transport === 'broker') {
+                $account = (string) config('staff_cognito.session_broker_account', '');
+                $arn = (string) config('staff_cognito.session_broker_arn', '');
+
+                return new LambdaCognitoUserApi(
+                    new LambdaClient(LambdaCognitoUserApi::workloadOptions(
+                        environment: $this->app->environment(),
+                        enabled: (bool) config('staff_cognito.session_broker_enabled', false),
+                        debug: (bool) config('app.debug', false),
+                        account: $account,
+                        functionArn: $arn,
+                    )),
+                    functionArn: $arn,
+                    account: $account,
+                );
+            }
+            if ($transport !== 'direct') {
+                throw new RuntimeException('Unknown staff session transport.');
+            }
+
+            return new SdkCognitoUserApi(new CognitoIdentityProviderClient([
+                'region' => 'af-south-1', 'version' => '2016-04-18',
                 // GetUser is bearer-token authorized, not IAM/SigV4 authorized.
-                'credentials' => false,
-                'retries' => 0,
+                'credentials' => false, 'retries' => 0,
                 'http' => ['timeout' => 5, 'connect_timeout' => 2],
-            ]),
-        ));
+            ]));
+        });
         $this->app->singleton(CognitoSessionCheck::class, fn ($app) => new CognitoSessionCheck(
             api: $app->make(CognitoUserApi::class),
             enabled: (bool) config('staff_cognito.session_check_enabled', false),

@@ -53,6 +53,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--foundation-outputs', type=Path, required=True, help='Reviewed describe-stacks JSON or exported Outputs array')
     parser.add_argument('--staff-key-outputs', type=Path, help='Optional reviewed publisher outputs; fills inputs without activation')
+    parser.add_argument('--staff-session-outputs', type=Path, help='Optional reviewed broker outputs; requires reviewed private endpoint output and never activates')
     parser.add_argument('--account-id', required=True)
     parser.add_argument('--image-uri', required=True)
     parser.add_argument('--output', type=Path, required=True)
@@ -64,10 +65,21 @@ def main():
             raise ValueError('Image must be a digest in the supplied staging account and region')
         values = read_outputs(args.foundation_outputs, args.account_id)
         staff = staff_inputs(read_outputs(args.staff_key_outputs, args.account_id), args.account_id) if args.staff_key_outputs else {}
+        session = {}
+        if args.staff_session_outputs:
+            broker = read_outputs(args.staff_session_outputs, args.account_id)
+            expected = 'arn:aws:lambda:af-south-1:' + args.account_id + ':function:furaia-staff-session-' + args.account_id + '-af-south-1'
+            if broker.get('SessionBrokerArn') != expected:
+                raise ValueError('Session broker account, region or function mismatch')
+            endpoint = values.get('StaffSessionEndpointId', '')
+            if re.fullmatch(r'vpce-[a-f0-9]+', endpoint) is None:
+                raise ValueError('Reviewed private session endpoint output required')
+            session['StaffSessionEndpointId'] = endpoint
         template = json.loads((Path(__file__).parent / 'cloudformation/staging-workloads.json').read_text())
         fixed = {'ExpectedAccountId': args.account_id, 'ImageUri': args.image_uri,
                  'ApiCount': '0', 'WorkerCount': '0', 'RefresherCount': '0',
                  'RuntimeAcceptance': 'pending', 'StaffKeysEnabled': 'false',
+                 'StaffSessionBrokerEnabled': 'false', 'StaffSessionEndpointId': session.get('StaffSessionEndpointId', ''),
                  'StaffPoolId': staff.get('StaffPoolId', ''), 'StaffKeyKmsKeyId': staff.get('StaffKeyKmsKeyId', '')}
         parameters = []
         for name, definition in template['Parameters'].items():

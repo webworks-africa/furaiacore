@@ -1,6 +1,6 @@
 # ADR-032 — Prepared staging staff session broker
 
-Status: prepared; local complete acceptance and CI pending. No deployment or
+Status: locally and CI verified on 2026-10-02, confirmed by the user. No deployment or
 staff authentication activation. Decision approved by the user on 2026-10-02:
 retain managed login and prepare a bounded session-check service with public
 Cognito connectivity confined to that service.
@@ -84,3 +84,11 @@ Actual token validation, disable/revoke/logout, concurrency/throttling, private
 Invoke IAM/endpoint behavior, bounded end-to-end latency and absence of secrets
 in platform logs require explicitly authorized staging evidence. This batch does
 not create resources, call AWS, enroll users, send notifications or enable money.
+
+
+## Acceptance record
+
+Complete Windows acceptance passed: full suite 548 / 3,516 without skips, all
+77 infrastructure contracts/lint/CA checks, PHPStan, audit and both isolated
+container checks. The user confirmed green CI. Private invocation/HTTP integration
+and actual staging authorization, revocation and latency evidence remain pending.

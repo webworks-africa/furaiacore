@@ -74,6 +74,21 @@
       "Default": "",
       "AllowedPattern": "^$|[A-Za-z0-9_+=,.@-]{1,64}",
       "Description": "Exact generated API task role name from workload outputs; no role path or wildcard"
+    },
+    "StaffSessionInvokeEnabled": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Description": "Explicit opt-in for private staff broker endpoint; requires existing zero-count API role output."
+    },
+    "StaffSessionInvokerRoleName": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|[A-Za-z0-9_+=,.@-]{1,64}",
+      "Description": "Exact API task role name from reviewed workload outputs; no path/wildcard."
     }
   },
   "Rules": {
@@ -133,6 +148,33 @@
             ]
           },
           "AssertDescription": "Exact API task reader role name is required when endpoint key reads are enabled."
+        }
+      ]
+    },
+    "StaffSessionInputs": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "StaffSessionInvokeEnabled"
+          },
+          "true"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "StaffSessionInvokerRoleName"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Enabled broker endpoint requires the exact generated API task role name."
         }
       ]
     }
@@ -1787,6 +1829,102 @@
         "ContentType": "application/json",
         "Content": "{\"furaia.money_writes_enabled\":false}"
       }
+    },
+    "StaffSessionEndpointSg": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Condition": "StaffSessionInvokeEnabled",
+      "Properties": {
+        "GroupDescription": "Staff broker endpoint: API task only",
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "SecurityGroupIngress": [
+          {
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "SourceSecurityGroupId": {
+              "Ref": "ApiSg"
+            }
+          }
+        ],
+        "SecurityGroupEgress": [
+          {
+            "IpProtocol": "-1",
+            "CidrIp": "127.0.0.1/32",
+            "Description": "No default egress"
+          }
+        ]
+      }
+    },
+    "ApiStaffSessionEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Condition": "StaffSessionInvokeEnabled",
+      "Properties": {
+        "GroupId": {
+          "Ref": "ApiSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443,
+        "DestinationSecurityGroupId": {
+          "Ref": "StaffSessionEndpointSg"
+        }
+      }
+    },
+    "StaffSessionEndpoint": {
+      "Type": "AWS::EC2::VPCEndpoint",
+      "Condition": "StaffSessionInvokeEnabled",
+      "Properties": {
+        "VpcId": {
+          "Ref": "Vpc"
+        },
+        "ServiceName": {
+          "Fn::Sub": "com.amazonaws.${AWS::Region}.lambda"
+        },
+        "VpcEndpointType": "Interface",
+        "PrivateDnsEnabled": true,
+        "SubnetIds": [
+          {
+            "Ref": "AppA"
+          },
+          {
+            "Ref": "AppB"
+          }
+        ],
+        "SecurityGroupIds": [
+          {
+            "Ref": "StaffSessionEndpointSg"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": "*",
+              "Action": [
+                "lambda:InvokeFunction"
+              ],
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:furaia-staff-session-${AWS::AccountId}-${AWS::Region}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:furaia-staff-session-${AWS::AccountId}-${AWS::Region}:$LATEST"
+                }
+              ],
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${StaffSessionInvokerRoleName}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "Outputs": {
@@ -1969,6 +2107,17 @@
           "Staff key endpoint reads disabled; ECR-only."
         ]
       }
+    },
+    "StaffSessionEndpointId": {
+      "Value": {
+        "Fn::If": [
+          "StaffSessionInvokeEnabled",
+          {
+            "Ref": "StaffSessionEndpoint"
+          },
+          ""
+        ]
+      }
     }
   },
   "Conditions": {
@@ -1976,6 +2125,14 @@
       "Fn::Equals": [
         {
           "Ref": "StaffKeyReadsEnabled"
+        },
+        "true"
+      ]
+    },
+    "StaffSessionInvokeEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "StaffSessionInvokeEnabled"
         },
         "true"
       ]
