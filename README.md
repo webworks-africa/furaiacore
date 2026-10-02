@@ -533,3 +533,14 @@ created by offline validation. Receiver ECS roles/mounts/supervision and the exa
 S3 gateway allowance remain pending. See
 [ADR-029](docs/adr/ADR-029-trusted-staff-key-publisher.md) and the
 [publisher runbook](docs/runbooks/staff-key-publisher.md).
+
+
+### Prepared staff-key receiver container (C4.2b3b2a)
+
+The image now includes a guarded `staff-keys` supervisor and bundle-based health
+check. The private directory is prepared for UID 1000 volume sharing; refresh
+attempts are bounded and retained keys keep their original freshness timestamp.
+Existing ECS tasks and disabled staff authentication are unchanged. Mandatory
+isolated image checks precede the separate ECS/IAM/gateway wiring batch. See
+[ADR-030](docs/adr/ADR-030-staff-key-receiver-container.md) and the
+[container runbook](docs/runbooks/staff-key-receiver-container.md).

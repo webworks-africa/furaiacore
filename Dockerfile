@@ -25,8 +25,12 @@ RUN sed -i 's/Listen 80/Listen 8080/' /etc/apache2/ports.conf \
     && groupadd --gid 1000 furaia && useradd --uid 1000 --gid 1000 --no-create-home furaia \
     && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache /var/run/apache2 /var/lock/apache2 \
     && chown -R 1000:1000 storage bootstrap/cache /var/run/apache2 /var/lock/apache2 \
-    && chmod 755 infrastructure/container/entrypoint.sh
+    && mkdir -p /var/run/furaia-staff-keys \
+    && chown 1000:1000 /var/run/furaia-staff-keys \
+    && chmod 700 /var/run/furaia-staff-keys \
+    && chmod 755 infrastructure/container/entrypoint.sh infrastructure/container/staff-keys.sh
 ENV APACHE_RUN_USER=furaia APACHE_RUN_GROUP=furaia
+VOLUME ["/var/run/furaia-staff-keys"]
 USER 1000:1000
 EXPOSE 8080
 ENTRYPOINT ["/bin/bash", "/var/www/html/infrastructure/container/entrypoint.sh"]

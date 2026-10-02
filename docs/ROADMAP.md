@@ -548,7 +548,7 @@ C4.2b3a acceptance passed on 2026-10-01: full suite 526 / 3,409, no skips;
 offline infrastructure 24 contracts, template lint and CA hash; audit/diff checks.
 The user confirmed all checks and green CI. Receiver infrastructure remains pending.
 
-### C4.2b3b1 trusted key publisher — prepared; acceptance pending
+### C4.2b3b1 trusted key publisher — locally and CI verified
 
 ADR-029 defines a new dedicated versioned KMS-encrypted staff-key bucket and
 single-concurrency Lambda publisher, guarded to the deployment-supplied staging
@@ -564,3 +564,24 @@ S3 endpoint policy permits only ECR layer downloads; routing alone does not perm
 staff-key object reads. Private Cognito session-check connectivity and complete
 HTTP/PKCE reviewer integration remain separate. Publisher/receiver staging evidence,
 SNS confirmed delivery, C3.1/C3.2 operational acceptance and live-money gates remain.
+
+
+C4.2b3b1 acceptance passed on 2026-10-01: offline template validation, 44
+infrastructure contracts and CA hash; Staff 72 / 617, Governance 158 / 521;
+full suite 526 / 3,409 without skips; Pint, PHPStan, audit and diff checks.
+The user confirmed both CI jobs green. Actual AWS delivery remains pending.
+
+### C4.2b3b2a receiver container — prepared; acceptance pending
+
+ADR-030 prepares a non-root supervised receiver command, a private task-local
+volume directory and real key/timestamp health checks. Refresh attempts and
+shutdown are bounded; failed fetches cannot restamp retained keys. Automated
+Docker checks require actual image ownership, read-only sharing, failure retention,
+stale rejection, timeout and TERM cleanup. Production retains the real S3 transport.
+No workload template, IAM, gateway policy, service count or HTTP activation is changed.
+
+The next related C4.2b3b2b batch must wire conditional API/receiver ECS sharing,
+HEALTHY startup dependency, exact-object S3/KMS permissions at the shared task-role
+boundary and the private S3 gateway allowance. Fargate volume initialization,
+actual rotation/outage/recovery, private Cognito session connectivity, reviewer
+PKCE/HTTP integration, C3.1/C3.2 operations and live-money readiness remain pending.

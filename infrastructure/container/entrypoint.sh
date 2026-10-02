@@ -2,7 +2,8 @@
 set -euo pipefail
 cd /var/www/html
 mode="${1:-api}"
-case "$mode" in api|worker|refresher|migrate|bootstrap) ;; *) echo 'Unknown workload' >&2; exit 64;; esac
+case "$mode" in api|worker|refresher|migrate|bootstrap|staff-keys) ;; *) echo 'Unknown workload' >&2; exit 64;; esac
+if [ "$mode" = staff-keys ]; then exec /bin/bash infrastructure/container/staff-keys.sh; fi
 if [ "$mode" = bootstrap ]; then exec php infrastructure/container/bootstrap-db.php; fi
 php infrastructure/container/preflight.php "$mode"
 # Secrets arrive at startup. Never cache configuration in the build image.

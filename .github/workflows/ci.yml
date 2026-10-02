@@ -122,7 +122,7 @@ jobs:
       - name: Test staging contracts
         run: python -m unittest discover -s infrastructure/tests -p 'test_*.py' -v
       - name: Check entrypoint syntax
-        run: bash -n infrastructure/container/entrypoint.sh
+        run: bash -n infrastructure/container/entrypoint.sh infrastructure/container/staff-keys.sh
       - name: Build staging image with resolved base digests
         shell: bash
         run: |
@@ -136,3 +136,5 @@ jobs:
           docker build --build-arg PHP_IMAGE="$php_image" --build-arg COMPOSER_IMAGE="$composer_image" -t furaia-c41:ci .
       - name: Run isolated container checks
         run: python infrastructure/tests/check_container.py --image furaia-c41:ci
+      - name: Run isolated staff key container checks
+        run: python infrastructure/tests/check_staff_key_container.py --image furaia-c41:ci
