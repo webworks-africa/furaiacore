@@ -51,10 +51,14 @@ final readonly class CognitoKeyBundleInstaller
             fclose($handle);
             $handle = null;
             // Reuse exactly the request verifier's key and freshness validation.
-            (new TrustedCognitoKeys($temporary, $this->issuer, $this->maxAgeSeconds))->load(time());
-            if (! rename($temporary, $this->path)) {
-                throw new RuntimeException('Trusted staff key atomic replacement failed.');
-            }
+            $keys = new TrustedCognitoKeys($temporary, $this->issuer, $this->maxAgeSeconds);
+            (new AtomicFileReplacement(retryOnFailure: PHP_OS_FAMILY === 'Windows'))->replace(
+                $temporary,
+                $this->path,
+                static function () use ($keys): void {
+                    $keys->load(time());
+                },
+            );
             $temporary = null;
             clearstatcache(true, $this->path);
         } finally {

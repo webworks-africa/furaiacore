@@ -513,7 +513,7 @@
       }
     },
     "DistributionStatus": {
-      "Value": "Publisher preparation only. ECS receiver IAM/mounts/endpoint policy and supervision remain pending."
+      "Value": "Publisher and conditional ECS receiver prepared; disabled defaults and actual staging evidence pending."
     }
   }
 }

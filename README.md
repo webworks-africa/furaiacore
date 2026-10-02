@@ -544,3 +544,15 @@ Existing ECS tasks and disabled staff authentication are unchanged. Mandatory
 isolated image checks precede the separate ECS/IAM/gateway wiring batch. See
 [ADR-030](docs/adr/ADR-030-staff-key-receiver-container.md) and the
 [container runbook](docs/runbooks/staff-key-receiver-container.md).
+
+
+### Prepared conditional ECS staff-key sharing (C4.2b3b2b)
+
+Workloads default `StaffKeysEnabled=false`; the foundation independently defaults
+`StaffKeyReadsEnabled=false`. Opted-in definitions share a task-local bundle with
+a writable receiver and read-only API, a HEALTHY startup dependency, and exact
+object/context reader permissions at the shared API task-role boundary. Counts
+stay zero and staff authentication remains disabled. Reviewed publisher outputs
+can populate the offline workload helper without activation or file overwrite.
+See [ADR-031](docs/adr/ADR-031-conditional-staff-key-task-sharing.md) and the
+[deployment order and evidence runbook](docs/runbooks/staff-key-task-sharing.md).

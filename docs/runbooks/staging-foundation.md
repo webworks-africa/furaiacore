@@ -183,3 +183,17 @@ stack deletion. RDS/Redis snapshots and retained ECR/secrets/KMS/log/S3 objects
 can keep billing after stack deletion. Inventory retained resources and verify
 backup requirements before any removal. No cleanup or deletion is authorized
 by this preparation batch.
+
+
+## Conditional staff-key distribution preparation
+
+ADR-031 and [the staff-key sharing runbook](staff-key-task-sharing.md) add optional
+API-task receiver/mount/IAM and gateway-policy definitions. Both enablement inputs
+default false; all workload counts stay zero and staff HTTP/session checks remain
+disabled. Provisioning must first create zero-count reviewed workloads to obtain
+the generated API reader role name, then review the exact endpoint allowance,
+publisher activation and finally workload activation under separate authorization.
+The workload helper can accept `--staff-key-outputs`; it validates reviewed exports,
+refuses overwrite and ALWAYS writes counts zero, acceptance pending and key sharing
+false. Inspect that runbook's additional inputs, shared task IAM/network boundary,
+headroom/cost drivers and actual staging evidence before deployment.

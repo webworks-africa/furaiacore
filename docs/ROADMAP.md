@@ -571,7 +571,7 @@ infrastructure contracts and CA hash; Staff 72 / 617, Governance 158 / 521;
 full suite 526 / 3,409 without skips; Pint, PHPStan, audit and diff checks.
 The user confirmed both CI jobs green. Actual AWS delivery remains pending.
 
-### C4.2b3b2a receiver container — prepared; acceptance pending
+### C4.2b3b2a receiver container — locally and CI verified
 
 ADR-030 prepares a non-root supervised receiver command, a private task-local
 volume directory and real key/timestamp health checks. Refresh attempts and
@@ -585,3 +585,37 @@ HEALTHY startup dependency, exact-object S3/KMS permissions at the shared task-r
 boundary and the private S3 gateway allowance. Fargate volume initialization,
 actual rotation/outage/recovery, private Cognito session connectivity, reviewer
 PKCE/HTTP integration, C3.1/C3.2 operations and live-money readiness remain pending.
+
+
+C4.2b3b2a acceptance passed on 2026-10-02: full suite 543 / 3,489 without
+skips; 44 infrastructure contracts/lint/CA hash and audit passed. The image build
+passed after a transient GitHub SSL download timeout was retried; both isolated
+container checks passed, including UID/mount/freshness/timeout/termination. The
+user confirmed both CI jobs green. Actual Fargate/AWS delivery remains pending.
+
+### C4.2b3b2b conditional ECS key sharing — prepared; acceptance pending
+
+ADR-031 prepares an optional essential API-task receiver, task-local writable
+receiver/read-only API mounts, HEALTHY startup dependency and exact S3/KMS reader
+grant. API and receiver share one task role/ENI; no per-container IAM isolation is
+claimed. A separately enabled gateway allowance pins the generated API role and
+fixed object while preserving ECR downloads. Both controls default false, counts
+remain zero and staff HTTP/session activation remains disabled. Other workload
+roles, routes and the 90-second governance bound are unchanged.
+
+The input helper accepts optional reviewed publisher outputs, validates account,
+region, bucket/object/issuer/KMS ID and refuses reviewed-file overwrite. It always
+prepares disabled zero-count inputs, regardless of activation-looking exports.
+Offline branch/security/input checks and complete existing CI checks are required.
+Actual IAM/endpoint authorization, Fargate startup/replacement, key rotation/outage/
+expiry/recovery and resource headroom remain staging evidence. Private Cognito
+session-check connectivity and reviewer PKCE/HTTP integration remain the next staff
+identity work; AppConfig dual approval, C3.1/C3.2 operations and live-money gates
+remain pending. No resources, users, notifications or deployment are authorized.
+
+
+C4.2b3b2b local acceptance is still pending after a Windows concurrent-reader
+rename failure. A related correction adds bounded Windows-only rename retries,
+validation before each attempt, terminal diagnostics and retry-policy tests.
+The existing concurrent reader and production POSIX publication requirements are
+unchanged. Both local complete acceptance and green CI remain required.

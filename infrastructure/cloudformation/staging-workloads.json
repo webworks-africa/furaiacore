@@ -106,6 +106,27 @@
     },
     "DbAdminSecretArn": {
       "Type": "String"
+    },
+    "StaffKeysEnabled": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Description": "Explicit opt-in for prepared receiver sharing only; does not enable staff HTTP authentication"
+    },
+    "StaffPoolId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|af-south-1_[A-Za-z0-9]+",
+      "Description": "Dedicated staff pool ID from reviewed identity/publisher outputs"
+    },
+    "StaffKeyKmsKeyId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",
+      "Description": "UUID of publisher KMS key; ARN is derived from the guarded deployment account and region"
     }
   },
   "Rules": {
@@ -193,6 +214,48 @@
             ]
           },
           "AssertDescription": "Workload activation requires runtime-role acceptance and staging prerequisite evidence."
+        }
+      ]
+    },
+    "StaffKeyInputs": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "StaffKeysEnabled"
+          },
+          "true"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "StaffPoolId"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "StaffPoolId is required when staff key distribution is enabled."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "StaffKeyKmsKeyId"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "StaffKeyKmsKeyId is required when staff key distribution is enabled."
         }
       ]
     }
@@ -333,6 +396,19 @@
                   }
                 }
               }
+            }
+          ]
+        },
+        "ManagedPolicyArns": {
+          "Fn::If": [
+            "StaffKeysEnabled",
+            [
+              {
+                "Ref": "ApiStaffKeyReadPolicy"
+              }
+            ],
+            {
+              "Ref": "AWS::NoValue"
             }
           ]
         }
@@ -515,6 +591,40 @@
               {
                 "Name": "REDIS_PORT",
                 "Value": "6379"
+              },
+              {
+                "Name": "STAFF_COGNITO_KEY_DISTRIBUTION_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "STAFF_COGNITO_SESSION_CHECK_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "STAFF_COGNITO_ISSUER",
+                "Value": {
+                  "Fn::If": [
+                    "StaffKeysEnabled",
+                    {
+                      "Fn::Sub": "https://cognito-idp.af-south-1.amazonaws.com/${StaffPoolId}"
+                    },
+                    ""
+                  ]
+                }
+              },
+              {
+                "Name": "STAFF_COGNITO_JWKS_BUNDLE_PATH",
+                "Value": {
+                  "Fn::If": [
+                    "StaffKeysEnabled",
+                    "/var/run/furaia-staff-keys/cognito-jwks.json",
+                    ""
+                  ]
+                }
+              },
+              {
+                "Name": "STAFF_COGNITO_JWKS_MAX_AGE_SECONDS",
+                "Value": "3600"
               }
             ],
             "Secrets": [
@@ -579,9 +689,189 @@
               "Timeout": 5,
               "Retries": 3,
               "StartPeriod": 60
+            },
+            "MountPoints": {
+              "Fn::If": [
+                "StaffKeysEnabled",
+                [
+                  {
+                    "SourceVolume": "staff-keys",
+                    "ContainerPath": "/var/run/furaia-staff-keys",
+                    "ReadOnly": true
+                  }
+                ],
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
+            },
+            "DependsOn": {
+              "Fn::If": [
+                "StaffKeysEnabled",
+                [
+                  {
+                    "ContainerName": "staff-key-receiver",
+                    "Condition": "HEALTHY"
+                  }
+                ],
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
             }
+          },
+          {
+            "Fn::If": [
+              "StaffKeysEnabled",
+              {
+                "Name": "staff-key-receiver",
+                "Image": {
+                  "Ref": "ImageUri"
+                },
+                "Essential": true,
+                "Command": [
+                  "staff-keys"
+                ],
+                "User": "1000:1000",
+                "StopTimeout": 30,
+                "LinuxParameters": {
+                  "InitProcessEnabled": true
+                },
+                "ReadonlyRootFilesystem": false,
+                "Environment": [
+                  {
+                    "Name": "APP_ENV",
+                    "Value": "staging"
+                  },
+                  {
+                    "Name": "APP_DEBUG",
+                    "Value": "false"
+                  },
+                  {
+                    "Name": "AWS_REGION",
+                    "Value": {
+                      "Ref": "AWS::Region"
+                    }
+                  },
+                  {
+                    "Name": "AWS_EC2_METADATA_DISABLED",
+                    "Value": "true"
+                  },
+                  {
+                    "Name": "LOG_CHANNEL",
+                    "Value": "stderr"
+                  },
+                  {
+                    "Name": "LOG_STDERR_FORMATTER",
+                    "Value": "Monolog\\Formatter\\JsonFormatter"
+                  },
+                  {
+                    "Name": "LOG_LEVEL",
+                    "Value": "info"
+                  },
+                  {
+                    "Name": "CACHE_STORE",
+                    "Value": "array"
+                  },
+                  {
+                    "Name": "SESSION_DRIVER",
+                    "Value": "array"
+                  },
+                  {
+                    "Name": "QUEUE_CONNECTION",
+                    "Value": "sync"
+                  },
+                  {
+                    "Name": "STAFF_AUTH_ENABLED",
+                    "Value": "false"
+                  },
+                  {
+                    "Name": "STAFF_COGNITO_SESSION_CHECK_ENABLED",
+                    "Value": "false"
+                  },
+                  {
+                    "Name": "STAFF_COGNITO_KEY_DISTRIBUTION_ENABLED",
+                    "Value": "true"
+                  },
+                  {
+                    "Name": "STAFF_COGNITO_KEY_BUCKET",
+                    "Value": {
+                      "Fn::Sub": "furaia-staff-keys-${AWS::AccountId}-${AWS::Region}"
+                    }
+                  },
+                  {
+                    "Name": "STAFF_COGNITO_KEY_BUCKET_OWNER",
+                    "Value": {
+                      "Ref": "AWS::AccountId"
+                    }
+                  },
+                  {
+                    "Name": "STAFF_COGNITO_ISSUER",
+                    "Value": {
+                      "Fn::Sub": "https://cognito-idp.af-south-1.amazonaws.com/${StaffPoolId}"
+                    }
+                  },
+                  {
+                    "Name": "STAFF_COGNITO_JWKS_BUNDLE_PATH",
+                    "Value": "/var/run/furaia-staff-keys/cognito-jwks.json"
+                  },
+                  {
+                    "Name": "STAFF_COGNITO_JWKS_MAX_AGE_SECONDS",
+                    "Value": "3600"
+                  }
+                ],
+                "MountPoints": [
+                  {
+                    "SourceVolume": "staff-keys",
+                    "ContainerPath": "/var/run/furaia-staff-keys",
+                    "ReadOnly": false
+                  }
+                ],
+                "LogConfiguration": {
+                  "LogDriver": "awslogs",
+                  "Options": {
+                    "awslogs-group": {
+                      "Ref": "LogGroup"
+                    },
+                    "awslogs-region": {
+                      "Ref": "AWS::Region"
+                    },
+                    "awslogs-stream-prefix": "staff-keys",
+                    "mode": "blocking"
+                  }
+                },
+                "HealthCheck": {
+                  "Command": [
+                    "CMD",
+                    "php",
+                    "/var/www/html/infrastructure/container/staff-keys-health.php"
+                  ],
+                  "Interval": 30,
+                  "Timeout": 5,
+                  "Retries": 3,
+                  "StartPeriod": 60
+                },
+                "StartTimeout": 120
+              },
+              {
+                "Ref": "AWS::NoValue"
+              }
+            ]
           }
-        ]
+        ],
+        "Volumes": {
+          "Fn::If": [
+            "StaffKeysEnabled",
+            [
+              {
+                "Name": "staff-keys"
+              }
+            ],
+            {
+              "Ref": "AWS::NoValue"
+            }
+          ]
+        }
       }
     },
     "ApiService": {
@@ -2178,6 +2468,46 @@
           }
         ]
       }
+    },
+    "ApiStaffKeyReadPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Condition": "StaffKeysEnabled",
+      "Properties": {
+        "Description": "Exact public staff-key object read and S3-mediated decrypt for the API task boundary",
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetObject"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:s3:::furaia-staff-keys-${AWS::AccountId}-${AWS::Region}/staff/cognito-jwks.json"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "kms:Decrypt"
+              ],
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/${StaffKeyKmsKeyId}"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "kms:ViaService": {
+                    "Fn::Sub": "s3.${AWS::Region}.amazonaws.com"
+                  },
+                  "kms:EncryptionContext:aws:s3:arn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::furaia-staff-keys-${AWS::AccountId}-${AWS::Region}/staff/cognito-jwks.json"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "Outputs": {
@@ -2210,6 +2540,38 @@
       "Value": {
         "Ref": "BootstrapTask"
       }
+    },
+    "StaffKeyReaderRoleName": {
+      "Value": {
+        "Ref": "ApiTaskRole"
+      }
+    },
+    "StaffKeyReaderRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ApiTaskRole",
+          "Arn"
+        ]
+      }
+    },
+    "StaffKeySharingStatus": {
+      "Value": {
+        "Fn::If": [
+          "StaffKeysEnabled",
+          "Receiver sharing configured; staff HTTP disabled; staging evidence pending.",
+          "Receiver sharing disabled."
+        ]
+      }
+    }
+  },
+  "Conditions": {
+    "StaffKeysEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "StaffKeysEnabled"
+        },
+        "true"
+      ]
     }
   }
 }

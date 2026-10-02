@@ -59,6 +59,21 @@
       "Type": "String",
       "AllowedPattern": "pl-[a-z0-9]+",
       "Description": "Regional AWS S3 managed prefix-list ID; discover read-only before provisioning"
+    },
+    "StaffKeyReadsEnabled": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Description": "Explicit opt-in for exact staff-key S3 endpoint reads after review; default ECR-only"
+    },
+    "StaffKeyReaderRoleName": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|[A-Za-z0-9_+=,.@-]{1,64}",
+      "Description": "Exact generated API task role name from workload outputs; no role path or wildcard"
     }
   },
   "Rules": {
@@ -91,6 +106,33 @@
             ]
           },
           "AssertDescription": "This staging design is for af-south-1."
+        }
+      ]
+    },
+    "StaffKeyReaderInput": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "StaffKeyReadsEnabled"
+          },
+          "true"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "StaffKeyReaderRoleName"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Exact API task reader role name is required when endpoint key reads are enabled."
         }
       ]
     }
@@ -806,6 +848,31 @@
               "Resource": {
                 "Fn::Sub": "arn:${AWS::Partition}:s3:::prod-${AWS::Region}-starport-layer-bucket/*"
               }
+            },
+            {
+              "Fn::If": [
+                "StaffKeyReadsEnabled",
+                {
+                  "Effect": "Allow",
+                  "Principal": "*",
+                  "Action": [
+                    "s3:GetObject"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::furaia-staff-keys-${AWS::AccountId}-${AWS::Region}/staff/cognito-jwks.json"
+                  },
+                  "Condition": {
+                    "ArnEquals": {
+                      "aws:PrincipalArn": {
+                        "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${StaffKeyReaderRoleName}"
+                      }
+                    }
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
             }
           ]
         }
@@ -1893,6 +1960,25 @@
       "Value": {
         "Ref": "DisabledFlagVersion"
       }
+    },
+    "StaffKeyEndpointStatus": {
+      "Value": {
+        "Fn::If": [
+          "StaffKeyReadsEnabled",
+          "Exact reader/object endpoint allowance configured; IAM and staging evidence still required.",
+          "Staff key endpoint reads disabled; ECR-only."
+        ]
+      }
+    }
+  },
+  "Conditions": {
+    "StaffKeyReadsEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "StaffKeyReadsEnabled"
+        },
+        "true"
+      ]
     }
   }
 }
