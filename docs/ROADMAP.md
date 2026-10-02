@@ -593,7 +593,7 @@ passed after a transient GitHub SSL download timeout was retried; both isolated
 container checks passed, including UID/mount/freshness/timeout/termination. The
 user confirmed both CI jobs green. Actual Fargate/AWS delivery remains pending.
 
-### C4.2b3b2b conditional ECS key sharing — prepared; acceptance pending
+### C4.2b3b2b conditional ECS key sharing — locally and CI verified
 
 ADR-031 prepares an optional essential API-task receiver, task-local writable
 receiver/read-only API mounts, HEALTHY startup dependency and exact S3/KMS reader
@@ -614,8 +614,43 @@ identity work; AppConfig dual approval, C3.1/C3.2 operations and live-money gate
 remain pending. No resources, users, notifications or deployment are authorized.
 
 
-C4.2b3b2b local acceptance is still pending after a Windows concurrent-reader
+Initial C4.2b3b2b local acceptance failed on a Windows concurrent-reader
 rename failure. A related correction adds bounded Windows-only rename retries,
 validation before each attempt, terminal diagnostics and retry-policy tests.
 The existing concurrent reader and production POSIX publication requirements are
-unchanged. Both local complete acceptance and green CI remain required.
+unchanged. The subsequent complete local acceptance and CI result are recorded below.
+
+
+C4.2b3b2b acceptance passed on 2026-10-02: full suite 548 / 3,516 without
+skips; PHPStan, all 57 infrastructure contracts, both sharing lint branches,
+CA hash, audit and both isolated container checks passed. Complete local script
+reported success. The user confirmed green CI. This supersedes the earlier
+Windows-failure acceptance status. Actual AWS/Fargate evidence remains pending.
+
+### C4.2b4a bounded staging session broker — prepared; acceptance pending
+
+ADR-032 preserves managed login, as selected by the user on 2026-10-02. AWS's
+PrivateLink guide currently has conflicting domain-enabled pool guidance; direct
+private GetUser support is not assumed verified. A disabled non-VPC Lambda uses
+fixed regional bearer-authorized Cognito GetUser with bounded calls, no retries
+or cache, exact pool/client routing guards and verified subject-only responses.
+Input, service and response failures deny without exposing tokens or attributes.
+Its execution role has only own log writes; no invoker, URL, schedule, public API,
+private endpoint or workload activation is added in this component batch.
+
+Offline source/runtime/infrastructure tests and ordinary validation include the
+new stack. Complete local/CI acceptance is pending. C4.2b4b must wire private
+Lambda invocation and the production PHP client with exact API task-role/endpoint
+rights. HTTP/PKCE integration, actual revocation/timeout/authorization evidence,
+AppConfig dual approval, C3.1/C3.2 operations and live-money gates remain pending.
+No deployment, resource creation, notification or external account change occurs.
+
+
+Preparation-environment evidence for C4.2b4a: 20 focused broker tests and all
+77 offline infrastructure contracts, template/branch lint and CA hash passed.
+Focused PHP staff/key-command tests passed (85 / 348), Pint and PHPStan passed.
+The full-suite attempt could not satisfy acceptance in this workspace: 325
+database errors and 50 real-Redis skips (548 cases); Docker is unavailable.
+Required local complete no-skip/image checks and both CI jobs remain pending.
+Composer audit also could not refresh here: Packagist proxy timeout (exit 100).
+The lock is unchanged; fresh local/CI audit remains required.

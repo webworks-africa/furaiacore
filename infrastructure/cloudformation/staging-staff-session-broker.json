@@ -1,0 +1,168 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Disabled staging Cognito GetUser broker. No staff HTTP activation or invocation wiring.",
+  "Parameters": {
+    "ExpectedAccountId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}",
+      "Description": "Dedicated staging account ID. Supplied only at deployment time."
+    },
+    "StaffPoolId": {
+      "Type": "String",
+      "AllowedPattern": "af-south-1_[A-Za-z0-9]+",
+      "Description": "Actual dedicated staging staff user pool ID from identity stack; no default."
+    },
+    "StaffClientId": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9]{1,128}",
+      "Description": "Exact reviewed dedicated staff client ID; no default."
+    },
+    "SessionBrokerEnabled": {
+      "Type": "String",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Default": "false",
+      "Description": "Explicit authorized staging checks only. No invoker is granted by this stack."
+    }
+  },
+  "Rules": {
+    "DedicatedAccount": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ExpectedAccountId"
+              },
+              {
+                "Ref": "AWS::AccountId"
+              }
+            ]
+          },
+          "AssertDescription": "Deploy only into the supplied dedicated staging account."
+        }
+      ]
+    },
+    "CapeTown": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "af-south-1"
+            ]
+          },
+          "AssertDescription": "This staging design is for af-south-1."
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "BrokerLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "LogGroupName": "/furaia/staging/staff-session-broker",
+        "RetentionInDays": 30
+      }
+    },
+    "BrokerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "OwnLogsOnly",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/furaia/staging/staff-session-broker:log-stream:*"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Broker": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "furaia-staff-session-${AWS::AccountId}-${AWS::Region}"
+        },
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "BrokerRole",
+            "Arn"
+          ]
+        },
+        "Timeout": 5,
+        "MemorySize": 128,
+        "ReservedConcurrentExecutions": 5,
+        "Architectures": [
+          "arm64"
+        ],
+        "LoggingConfig": {
+          "LogFormat": "JSON",
+          "ApplicationLogLevel": "ERROR",
+          "SystemLogLevel": "WARN",
+          "LogGroup": {
+            "Ref": "BrokerLogs"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "SESSION_BROKER_ENABLED": {
+              "Ref": "SessionBrokerEnabled"
+            },
+            "STAFF_POOL_ID": {
+              "Ref": "StaffPoolId"
+            },
+            "STAFF_CLIENT_ID": {
+              "Ref": "StaffClientId"
+            }
+          }
+        },
+        "Code": {
+          "ZipFile": "\"\"\"Disabled staging Cognito session broker. Never logs events, tokens or SDK errors.\"\"\"\nimport base64\nimport json\nimport os\nimport re\nimport time\n\nDENIED = {'schema': 1, 'valid': False}\nENDPOINT = 'https://cognito-idp.af-south-1.amazonaws.com'\n\n\ndef unique_object(pairs):\n    result = {}\n    for key, value in pairs:\n        if key in result:\n            raise ValueError('Duplicate claim')\n        result[key] = value\n    return result\n\n\ndef claims_for(token, pool, client_id, now):\n    # These are routing guards, not signature verification. Only a successful\n    # Cognito GetUser authenticates the exact, unchanged bearer token below.\n    if not isinstance(token, str) or not 1 <= len(token) <= 16384:\n        raise ValueError('Invalid token size')\n    segments = token.split('.')\n    if len(segments) != 3 or any(re.fullmatch(r'[A-Za-z0-9_-]+', part) is None for part in segments):\n        raise ValueError('Invalid token encoding')\n    payload = segments[1]\n    raw = base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4))\n    if len(raw) > 8192 or base64.urlsafe_b64encode(raw).decode().rstrip('=') != payload:\n        raise ValueError('Invalid claim encoding')\n    claims = json.loads(raw, object_pairs_hook=unique_object,\n                       parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Nonfinite claim')))\n    if not isinstance(claims, dict) or claims.get('iss') != ENDPOINT + '/' + pool or claims.get('client_id') != client_id:\n        raise ValueError('Wrong issuer or client')\n    if claims.get('token_use') != 'access' or type(claims.get('exp')) is not int or claims['exp'] <= now:\n        raise ValueError('Invalid token use or expiry')\n    if not isinstance(claims.get('sub'), str) or re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', claims['sub']) is None:\n        raise ValueError('Invalid subject')\n    scopes = claims.get('scope')\n    if not isinstance(scopes, str) or not {'furaia-staff/access', 'aws.cognito.signin.user.admin'} <= set(scopes.split()):\n        raise ValueError('Missing scopes')\n    return claims\n\n\ndef check(event, pool, client_id, client_factory, clock=None):\n    clock = clock or time.time\n    if not isinstance(pool, str) or re.fullmatch(r'af-south-1_[A-Za-z0-9]+', pool) is None:\n        raise ValueError('Invalid configured pool')\n    if not isinstance(client_id, str) or re.fullmatch(r'[a-z0-9]{1,128}', client_id) is None:\n        raise ValueError('Invalid configured client')\n    if not isinstance(event, dict) or set(event) != {'access_token'}:\n        raise ValueError('Invalid request')\n    token = event['access_token']\n    claims = claims_for(token, pool, client_id, clock())\n    result = client_factory().get_user(AccessToken=token)\n    if not isinstance(result, dict) or not isinstance(result.get('UserAttributes'), list):\n        raise ValueError('Malformed Cognito response')\n    subjects = []\n    for attribute in result['UserAttributes']:\n        if not isinstance(attribute, dict) or not isinstance(attribute.get('Name'), str) or not isinstance(attribute.get('Value'), str):\n            raise ValueError('Malformed attribute')\n        if attribute['Name'] == 'sub':\n            subjects.append(attribute['Value'])\n    if subjects != [claims['sub']] or claims['exp'] <= clock():\n        raise ValueError('Subject mismatch or expired during check')\n    return {'schema': 1, 'valid': True, 'subject': subjects[0]}\n\n\ndef cognito_client():\n    import boto3\n    from botocore import UNSIGNED\n    from botocore.config import Config\n    # GetUser uses its bearer, not execution-role IAM. No credential discovery,\n    # request retries, alternate endpoint, proxy or cached positive result.\n    return boto3.client('cognito-idp', region_name='af-south-1', endpoint_url=ENDPOINT,\n                        aws_access_key_id='', aws_secret_access_key='',\n                        config=Config(signature_version=UNSIGNED, connect_timeout=1,\n                                      read_timeout=2, retries={'total_max_attempts': 1}, proxies={}))\n\n\ndef handler(event, context):\n    if os.environ.get('SESSION_BROKER_ENABLED') != 'true':\n        return dict(DENIED)\n    try:\n        return check(event, os.environ['STAFF_POOL_ID'], os.environ['STAFF_CLIENT_ID'], cognito_client)\n    except Exception:\n        # No exception string, event, access token or returned attributes enter logs.\n        return dict(DENIED)\n"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "SessionBrokerArn": {
+      "Value": {
+        "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:furaia-staff-session-${AWS::AccountId}-${AWS::Region}"
+      }
+    },
+    "SessionBrokerStatus": {
+      "Value": "Disabled by default. Private Invoke IAM/endpoint/client wiring and real staging evidence pending."
+    }
+  }
+}

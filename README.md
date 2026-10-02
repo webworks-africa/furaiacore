@@ -556,3 +556,14 @@ stay zero and staff authentication remains disabled. Reviewed publisher outputs
 can populate the offline workload helper without activation or file overwrite.
 See [ADR-031](docs/adr/ADR-031-conditional-staff-key-task-sharing.md) and the
 [deployment order and evidence runbook](docs/runbooks/staff-key-task-sharing.md).
+
+### Prepared staging staff session broker
+
+`infrastructure/cloudformation/staging-staff-session-broker.json` prepares a
+separate disabled, bounded Cognito GetUser Lambda. Managed login is retained;
+API private Invoke connectivity and its client are a separate required batch.
+No public function URL, schedule, API invoker grant or staff HTTP activation is
+added. See `docs/adr/ADR-032-staging-staff-session-broker.md` and
+`docs/runbooks/staff-session-broker.md`. Run focused offline checks with
+`python -m unittest discover -s infrastructure/tests -p test_staff_session_broker.py -v`;
+`python infrastructure/validate_staging.py` includes the new template and tests.

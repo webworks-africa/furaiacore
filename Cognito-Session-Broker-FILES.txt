@@ -1,0 +1,10 @@
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-032-staging-staff-session-broker.md
+docs/runbooks/staff-session-broker.md
+infrastructure/lambda/staff_session_broker.py
+infrastructure/cloudformation/staging-staff-session-broker.json
+infrastructure/validate_staging.py
+infrastructure/tests/test_staff_session_broker.py
+infrastructure/tests/verify_staff_session_broker.ps1
+Cognito-Session-Broker-FILES.txt
