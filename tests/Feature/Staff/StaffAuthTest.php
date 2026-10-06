@@ -9,6 +9,8 @@ use Domain\Staff\Models\StaffUser;
 use Domain\Staff\Services\IssueStaffCredential;
 use Domain\Staff\Services\ResolveStaffCredential;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\Uid\Uuid;
 use Tests\TestCase;
 
@@ -38,6 +40,27 @@ final class StaffAuthTest extends TestCase
         );
 
         $this->token = $issued['token'];
+    }
+
+    public function test_existing_synthetic_http_driver_resolves_and_cognito_never_falls_back(): void
+    {
+        config(['staff_auth.enabled' => true, 'staff_auth.driver' => 'synthetic']);
+        Route::middleware('staff.auth')->get('/test/synthetic-staff', function (Request $request) {
+            $principal = $request->attributes->get('staff_principal');
+
+            return response()->json(['staff_user_id' => $principal->staffUserId]);
+        });
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->token])
+            ->getJson('/test/synthetic-staff')->assertOk()->assertJsonPath('staff_user_id', $this->staff->id);
+        $this->app->instance('env', 'staging');
+        config([
+            'staff_auth.driver' => 'cognito', 'app.debug' => false,
+            'staff_cognito.session_transport' => 'broker', 'staff_cognito.session_broker_enabled' => true,
+            'staff_cognito.session_check_enabled' => true,
+        ]);
+        $this->getJson('/test/synthetic-staff')->assertStatus(401);
+        config(['staff_auth.driver' => 'unknown']);
+        $this->getJson('/test/synthetic-staff')->assertStatus(401);
     }
 
     public function test_missing_staff_token_is_rejected(): void

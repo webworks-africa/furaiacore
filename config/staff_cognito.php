@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Preparation services only. These settings do not activate StaffAuthMiddleware.
+// Cognito preparation settings; HTTP additionally requires the guarded staff_auth opt-in.
 return [
     'key_distribution_enabled' => (bool) env('STAFF_COGNITO_KEY_DISTRIBUTION_ENABLED', false),
     'key_bucket' => (string) env('STAFF_COGNITO_KEY_BUCKET', ''),

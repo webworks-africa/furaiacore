@@ -1,0 +1,14 @@
+.env.example
+README.md
+app/Http/Middleware/StaffAuthMiddleware.php
+config/staff_auth.php
+config/staff_cognito.php
+phpstan.neon
+docs/ROADMAP.md
+docs/adr/ADR-034-guarded-cognito-http-identity.md
+docs/runbooks/staff-cognito-http.md
+infrastructure/tests/verify_staff_http.ps1
+tests/Feature/Staff/CognitoHttpGuardTest.php
+tests/Feature/Staff/CognitoStaffIdentityTest.php
+tests/Feature/Staff/StaffAuthTest.php
+Cognito-HTTP-FILES.txt

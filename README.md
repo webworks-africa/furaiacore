@@ -581,3 +581,16 @@ See `docs/adr/ADR-033-private-staff-session-invocation.md` and
 order, cost units, the shared task-role boundary and pending real AWS evidence.
 Run complete local acceptance with
 `powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/tests/verify_staff_session_wiring.ps1`.
+
+
+### Prepared Cognito staff HTTP boundary
+
+`STAFF_AUTH_DRIVER` defaults to `synthetic`; staff HTTP remains disabled.
+Opt-in `cognito` requires guarded staging broker/session settings and uses the
+verified signature, uncached session check and current explicit local binding.
+It does not fall back to synthetic credentials or grant business permissions.
+No business endpoints or workloads are activated. See
+[staff HTTP runbook](docs/runbooks/staff-cognito-http.md) and ADR-034.
+Run `infrastructure/tests/verify_staff_http.ps1` for complete local acceptance;
+then push the manifest-only commit and require both CI jobs. Reviewer PKCE and
+private HTTPS integration and real staging evidence remain outstanding.

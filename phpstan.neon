@@ -9,7 +9,9 @@ parameters:
         - tests
         - infrastructure/container
     excludePaths:
-        - app/Http/Middleware/*
+        - app/Http/Middleware/SandboxAuthMiddleware.php
+        - app/Http/Middleware/RequestIdMiddleware.php
+        - app/Http/Middleware/RateLimitHeadersMiddleware.php
         - app/Domain/Accounts/Models/Account.php
         - app/Domain/Accounts/Models/AccountBalance.php
         - app/Domain/Ledger/Models/Journal.php

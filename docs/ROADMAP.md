@@ -690,3 +690,33 @@ The full-suite attempt cannot meet acceptance here: 575 cases, 325 database
 errors and 50 real-Redis skips, exit 2. Docker is unavailable. Composer audit
 could not refresh (Packagist proxy timeout, exit 100); lock/dependencies unchanged.
 Complete Windows no-skip/image/audit checks and both CI jobs remain required.
+
+
+C4.2b4b complete local acceptance passed: full suite 575 / 3,633 without
+skips, PHPStan, all 88 infrastructure contracts/eight combinations, audit
+and both isolated image checks. The user confirmed progression after the
+commit/push and two-job CI checkpoint on 2026-10-06. Staging remains pending.
+
+### C4.2b5a guarded Cognito HTTP boundary — prepared; acceptance pending
+
+ADR-034 adds an explicit Cognito driver to staff.auth, default-disabled and
+limited to staging with debug off and broker/session guards. Reuses the real
+signature/session/local-binding resolver with no synthetic fallback, lazy
+initialization and sanitized denial. No business routes or infrastructure
+activation are added. Synthetic behavior is preserved; unknown modes deny.
+PHPStan now covers the changed middleware. Guard and actual PostgreSQL runtime
+HTTP tests include session failure/recovery, current binding/status and local
+scoped permissions. Complete local/CI acceptance remains required.
+
+Reviewer PKCE/state/nonce/private HTTPS/client token handling remains a separate
+batch, followed by actual staging identity/network/revocation drills. AppConfig
+dual approval, C3.1/C3.2 operations and external live-money gates remain pending.
+
+
+C4.2b5a preparation checks: guard/staff unit tests 120 / 487 passed;
+Pint and PHPStan passed with changed middleware included. All 88 offline
+infrastructure contracts/template combinations and CA hash passed; fresh locked
+Composer audit found no advisories. Complete suite attempt cannot meet acceptance
+in this workspace (595 cases; PostgreSQL unavailable and 50 Redis skips).
+Docker is unavailable here. All new runtime HTTP tests and real Redis integration
+remain mandatory in local/CI acceptance; no skip is accepted as completion.

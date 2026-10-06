@@ -14,7 +14,9 @@ use Domain\Staff\Services\ResolveCognitoStaffIdentity;
 use Domain\Staff\ValueObjects\StaffPrincipal;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Infrastructure\Staff\CognitoAccessTokenVerifier;
 use Infrastructure\Staff\Contracts\CognitoUserApi;
 use Infrastructure\Staff\TrustedCognitoKeys;
@@ -270,6 +272,92 @@ final class CognitoStaffIdentityTest extends TestCase
         $this->assertSame($replacementId, $replacement->credentialId);
         $this->assertDatabaseCount('staff_users', 1);
         $this->assertDatabaseCount('staff_external_identities', 2);
+    }
+
+    public function test_http_cognito_identity_rechecks_session_and_binding_under_runtime_role(): void
+    {
+        $this->app->instance('env', 'staging');
+        config([
+            'staff_auth.enabled' => true, 'staff_auth.driver' => 'cognito', 'app.debug' => false,
+            'staff_cognito.session_transport' => 'broker', 'staff_cognito.session_broker_enabled' => true,
+        ]);
+        Route::middleware('staff.auth')->get('/test/staff-identity', function (Request $request) {
+            $principal = $request->attributes->get('staff_principal');
+            $this->assertInstanceOf(StaffPrincipal::class, $principal);
+
+            return response()->json(['staff_user_id' => $principal->staffUserId, 'binding_id' => $principal->credentialId]);
+        });
+        $this->cognitoApi->response = ['UserAttributes' => [['Name' => 'sub', 'Value' => CognitoTokenFixture::SUBJECT]]];
+        $token = CognitoTokenFixture::shared()->token();
+        $call = fn () => $this->asRuntime(fn () => $this->withHeaders([
+            'Authorization' => 'Bearer '.$token, 'X-Request-Id' => 'cognito-http-test',
+        ])->getJson('/test/staff-identity'));
+        $call()->assertOk()->assertExactJson(['staff_user_id' => $this->staff->id, 'binding_id' => $this->bindingId]);
+        $this->cognitoApi->failure = new \RuntimeException('SECRET upstream details');
+        $call()->assertStatus(401)->assertJsonPath('error.code', 'UNAUTHENTICATED');
+        $this->cognitoApi->failure = null;
+        $call()->assertOk();
+        $this->staff->update(['status' => 'DISABLED']);
+        $call()->assertStatus(401);
+        $this->staff->update(['status' => 'ACTIVE']);
+        DB::table('staff_external_identities')->where('id', $this->bindingId)->update(['revoked_at' => now()]);
+        $call()->assertStatus(401);
+        $this->assertSame(5, $this->cognitoApi->calls);
+        $this->assertDatabaseCount('staff_credentials', 0);
+    }
+
+    public function test_http_identity_requires_current_local_scoped_permission(): void
+    {
+        $this->app->instance('env', 'staging');
+        config([
+            'staff_auth.enabled' => true, 'staff_auth.driver' => 'cognito', 'app.debug' => false,
+            'staff_cognito.session_transport' => 'broker', 'staff_cognito.session_broker_enabled' => true,
+        ]);
+        Route::middleware('staff.auth')->get('/test/scoped-staff', function (Request $request) {
+            $principal = $request->attributes->get('staff_principal');
+            $this->assertInstanceOf(StaffPrincipal::class, $principal);
+            $decision = app(StaffAuthorizationService::class)->authorize(
+                $principal, new ResourceRef('reconciliation_exception', null, $this->tenant, $this->le), StaffAction::VIEW,
+            );
+
+            return response()->json(['allowed' => $decision->allowed], $decision->allowed ? 200 : 403);
+        });
+        $this->cognitoApi->response = ['UserAttributes' => [['Name' => 'sub', 'Value' => CognitoTokenFixture::SUBJECT]]];
+        $token = CognitoTokenFixture::shared()->token(['cognito:groups' => ['ADMIN']]);
+        $call = fn () => $this->asRuntime(fn () => $this->withHeaders(['Authorization' => 'Bearer '.$token])->getJson('/test/scoped-staff'));
+        $call()->assertStatus(403);
+        $grant = StaffGrant::create([
+            'staff_user_id' => $this->staff->id, 'role_code' => 'OPERATIONS_REVIEWER',
+            'tenant_id' => '99999999-9999-7999-8999-999999999999', 'legal_entity_id' => $this->le, 'granted_at' => now(),
+        ]);
+        $call()->assertStatus(403);
+        $grant->update(['tenant_id' => $this->tenant]);
+        $call()->assertOk()->assertJsonPath('allowed', true);
+        $grant->update(['revoked_at' => now()]);
+        $call()->assertStatus(403);
+        $this->assertSame(4, $this->cognitoApi->calls);
+    }
+
+    public function test_http_wrong_token_and_stale_keys_deny_before_session_call(): void
+    {
+        $this->app->instance('env', 'staging');
+        config([
+            'staff_auth.enabled' => true, 'staff_auth.driver' => 'cognito', 'app.debug' => false,
+            'staff_cognito.session_transport' => 'broker', 'staff_cognito.session_broker_enabled' => true,
+        ]);
+        Route::middleware('staff.auth')->get('/test/staff-key-boundary', fn () => response()->json(['authenticated' => true]));
+        $call = fn (string $token) => $this->asRuntime(fn () => $this->withHeaders(['Authorization' => 'Bearer '.$token])->getJson('/test/staff-key-boundary'));
+        $fixture = CognitoTokenFixture::shared();
+        $this->cognitoApi->response = ['UserAttributes' => [['Name' => 'sub', 'Value' => CognitoTokenFixture::SUBJECT]]];
+        foreach ([['token_use' => 'id'], ['client_id' => 'otherclient'], ['exp' => time() - 1], ['scope' => 'openid']] as $claims) {
+            $call($fixture->token($claims))->assertStatus(401);
+        }
+        file_put_contents($this->path, $fixture->bundle(time() - 3601));
+        $call($fixture->token())->assertStatus(401);
+        $this->assertSame(0, $this->cognitoApi->calls);
+        file_put_contents($this->path, $fixture->bundle());
+        $call($fixture->token())->assertOk();
+        $this->assertSame(1, $this->cognitoApi->calls);
     }
 
     private function constraintFailure(callable $callback, string $sqlState): void
