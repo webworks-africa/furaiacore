@@ -594,3 +594,14 @@ No business endpoints or workloads are activated. See
 Run `infrastructure/tests/verify_staff_http.ps1` for complete local acceptance;
 then push the manifest-only commit and require both CI jobs. Reviewer PKCE and
 private HTTPS integration and real staging evidence remain outstanding.
+
+
+### Prepared private reviewer HTTPS
+
+The foundation now has a default-disabled exact-host HTTPS option for the
+internal ALB and fixed SSM tunnel. Certificate/account/DNS/identity redirects
+are reviewed deployment inputs; no resources or authentication are activated.
+See [private HTTPS runbook](docs/runbooks/private-reviewer-https.md) and ADR-035.
+Run `infrastructure/tests/verify_reviewer_https.ps1`, then commit/push only the
+`Reviewer-HTTPS-FILES.txt` manifest and require both CI jobs. Browser PKCE and
+actual staging TLS/IAM/SSO evidence remain separate.

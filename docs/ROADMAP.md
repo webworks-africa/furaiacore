@@ -720,3 +720,33 @@ Composer audit found no advisories. Complete suite attempt cannot meet acceptanc
 in this workspace (595 cases; PostgreSQL unavailable and 50 Redis skips).
 Docker is unavailable here. All new runtime HTTP tests and real Redis integration
 remain mandatory in local/CI acceptance; no skip is accepted as completion.
+
+
+C4.2b5a complete local acceptance passed: focused HTTP 41 / 314; full suite
+595 / 3,770 with no skips, PHPStan, all 88 infrastructure contracts, audit and
+both isolated container checks. The initial Redis availability failure was
+resolved locally; no test was skipped for acceptance. The user confirmed green
+CI/progression on 2026-10-06. Real staging identity remains pending.
+
+### C4.2b5b private reviewer HTTPS foundation — prepared; acceptance pending
+
+ADR-035 adds optional internal ALB TLS, exact hostname routing/private DNS and
+fixed 443 SSM reviewer access. HTTPS mode removes the original HTTP listener,
+tunnel and relay port-80 rules; disabled mode preserves preparation behavior.
+Certificate ARN derives from current account/region and reviewed certificate ID.
+No certificate, public application DNS record, broader reviewer role, workload
+activation or staff endpoint is created. Input helper checks the reviewed identity
+redirects and emits only disabled parameters, refusing overwrite. Eleven offline
+contracts and all independent template combinations are mandatory alongside the
+existing no-skip/image/audit checks. Actual TLS/IAM/DNS/browser/tunnel evidence
+requires authorized staging; reviewer PKCE/client handling remains next.
+AppConfig dual approval, C3.1/C3.2 operations and live-money gates remain pending.
+
+
+C4.2b5b preparation evidence: 11 focused HTTPS tests and all 99 offline
+infrastructure contracts, 12 key/session/HTTPS template variants and CA hash
+passed. Pint and PHPStan passed. Required full-suite attempt remains blocked
+here by unavailable PostgreSQL/Redis: 595 cases, 329 database errors and 50
+Redis skips. Docker is unavailable. Audit refresh reached a Packagist proxy
+timeout; cached advisory data reported none but cannot satisfy fresh acceptance.
+Complete Windows no-skip/image/audit checks and both CI jobs remain required.

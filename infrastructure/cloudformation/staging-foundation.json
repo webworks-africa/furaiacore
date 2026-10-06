@@ -89,6 +89,28 @@
       "Default": "",
       "AllowedPattern": "^$|[A-Za-z0-9_+=,.@-]{1,64}",
       "Description": "Exact API task role name from reviewed workload outputs; no path/wildcard."
+    },
+    "ReviewerHttpsEnabled": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Description": "Prepare exact private TLS reviewer access. Does not enable staff auth or workload counts."
+    },
+    "ReviewerHostname": {
+      "Type": "String",
+      "Default": "",
+      "MaxLength": 253,
+      "AllowedPattern": "^$|(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?",
+      "Description": "Exact lower-case controlled DNS hostname, no URL, wildcard, port or trailing dot."
+    },
+    "ReviewerCertificateId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "^$|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}",
+      "Description": "Reviewed ACM certificate UUID. ARN derives only from this staging account/region; existing valid certificate required."
     }
   },
   "Rules": {
@@ -175,6 +197,48 @@
             ]
           },
           "AssertDescription": "Enabled broker endpoint requires the exact generated API task role name."
+        }
+      ]
+    },
+    "ReviewerHttpsInputs": {
+      "RuleCondition": {
+        "Fn::Equals": [
+          {
+            "Ref": "ReviewerHttpsEnabled"
+          },
+          "true"
+        ]
+      },
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ReviewerHostname"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "ReviewerHostname required for HTTPS"
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ReviewerCertificateId"
+                  },
+                  ""
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "ReviewerCertificateId required for HTTPS"
         }
       ]
     }
@@ -676,7 +740,8 @@
         "IpProtocol": "tcp",
         "FromPort": 80,
         "ToPort": 80
-      }
+      },
+      "Condition": "ReviewerHttpOnly"
     },
     "RelayAlbEgress": {
       "Type": "AWS::EC2::SecurityGroupEgress",
@@ -690,7 +755,8 @@
         "IpProtocol": "tcp",
         "FromPort": 80,
         "ToPort": 80
-      }
+      },
+      "Condition": "ReviewerHttpOnly"
     },
     "ApiAlbIngress": {
       "Type": "AWS::EC2::SecurityGroupIngress",
@@ -1498,7 +1564,8 @@
             }
           }
         ]
-      }
+      },
+      "Condition": "ReviewerHttpOnly"
     },
     "RelayRole": {
       "Type": "AWS::IAM::Role",
@@ -1621,7 +1688,8 @@
             "maxSessionDuration": "60"
           }
         }
-      }
+      },
+      "Condition": "ReviewerHttpOnly"
     },
     "ReviewerPolicy": {
       "Type": "AWS::IAM::ManagedPolicy",
@@ -1638,9 +1706,22 @@
                   "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Relay}"
                 },
                 {
-                  "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ApiTunnel}"
+                  "Fn::If": [
+                    "ReviewerHttpsEnabled",
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ReviewerHttpsTunnel}"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ApiTunnel}"
+                    }
+                  ]
                 }
-              ]
+              ],
+              "Condition": {
+                "BoolIfExists": {
+                  "ssm:SessionDocumentAccessCheck": "true"
+                }
+              }
             },
             {
               "Effect": "Allow",
@@ -1925,6 +2006,186 @@
           ]
         }
       }
+    },
+    "ReviewerHttpsListener": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Condition": "ReviewerHttpsEnabled",
+      "Properties": {
+        "LoadBalancerArn": {
+          "Ref": "Alb"
+        },
+        "Port": 443,
+        "Protocol": "HTTPS",
+        "SslPolicy": "ELBSecurityPolicy-TLS13-1-2-2021-06",
+        "Certificates": [
+          {
+            "CertificateArn": {
+              "Fn::Sub": "arn:${AWS::Partition}:acm:${AWS::Region}:${AWS::AccountId}:certificate/${ReviewerCertificateId}"
+            }
+          }
+        ],
+        "ListenerAttributes": [
+          {
+            "Key": "routing.http.response.strict_transport_security.header_value",
+            "Value": "max-age=31536000"
+          },
+          {
+            "Key": "routing.http.response.x_content_type_options.header_value",
+            "Value": "nosniff"
+          },
+          {
+            "Key": "routing.http.response.server.enabled",
+            "Value": "false"
+          }
+        ],
+        "DefaultActions": [
+          {
+            "Type": "fixed-response",
+            "FixedResponseConfig": {
+              "StatusCode": "403",
+              "ContentType": "text/plain",
+              "MessageBody": "Reviewer hostname required."
+            }
+          }
+        ]
+      }
+    },
+    "ReviewerHttpsHostRule": {
+      "Type": "AWS::ElasticLoadBalancingV2::ListenerRule",
+      "Condition": "ReviewerHttpsEnabled",
+      "Properties": {
+        "ListenerArn": {
+          "Ref": "ReviewerHttpsListener"
+        },
+        "Priority": 10,
+        "Conditions": [
+          {
+            "Field": "host-header",
+            "HostHeaderConfig": {
+              "Values": [
+                {
+                  "Ref": "ReviewerHostname"
+                }
+              ]
+            }
+          }
+        ],
+        "Actions": [
+          {
+            "Type": "forward",
+            "TargetGroupArn": {
+              "Ref": "Targets"
+            }
+          }
+        ]
+      }
+    },
+    "ReviewerHttpsIngress": {
+      "Type": "AWS::EC2::SecurityGroupIngress",
+      "Condition": "ReviewerHttpsEnabled",
+      "Properties": {
+        "GroupId": {
+          "Ref": "AlbSg"
+        },
+        "SourceSecurityGroupId": {
+          "Ref": "RelaySg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "ReviewerHttpsEgress": {
+      "Type": "AWS::EC2::SecurityGroupEgress",
+      "Condition": "ReviewerHttpsEnabled",
+      "Properties": {
+        "GroupId": {
+          "Ref": "RelaySg"
+        },
+        "DestinationSecurityGroupId": {
+          "Ref": "AlbSg"
+        },
+        "IpProtocol": "tcp",
+        "FromPort": 443,
+        "ToPort": 443
+      }
+    },
+    "ReviewerHttpsTunnel": {
+      "Type": "AWS::SSM::Document",
+      "Condition": "ReviewerHttpsEnabled",
+      "Properties": {
+        "DocumentType": "Session",
+        "Content": {
+          "schemaVersion": "1.0",
+          "description": "Fixed internal API TLS tunnel only. No host, remote-port or local-port override.",
+          "sessionType": "Port",
+          "properties": {
+            "host": {
+              "Fn::GetAtt": [
+                "Alb",
+                "DNSName"
+              ]
+            },
+            "portNumber": "443",
+            "localPortNumber": "443",
+            "type": "LocalPortForwarding"
+          },
+          "inputs": {
+            "idleSessionTimeout": "15",
+            "maxSessionDuration": "60"
+          }
+        }
+      }
+    },
+    "ReviewerPrivateZone": {
+      "Type": "AWS::Route53::HostedZone",
+      "Condition": "ReviewerHttpsEnabled",
+      "Properties": {
+        "Name": {
+          "Ref": "ReviewerHostname"
+        },
+        "HostedZoneConfig": {
+          "Comment": "Exact private reviewer hostname only; no public zone or public application record."
+        },
+        "VPCs": [
+          {
+            "VPCId": {
+              "Ref": "Vpc"
+            },
+            "VPCRegion": {
+              "Ref": "AWS::Region"
+            }
+          }
+        ]
+      }
+    },
+    "ReviewerPrivateRecord": {
+      "Type": "AWS::Route53::RecordSet",
+      "Condition": "ReviewerHttpsEnabled",
+      "Properties": {
+        "HostedZoneId": {
+          "Ref": "ReviewerPrivateZone"
+        },
+        "Name": {
+          "Ref": "ReviewerHostname"
+        },
+        "Type": "A",
+        "AliasTarget": {
+          "DNSName": {
+            "Fn::GetAtt": [
+              "Alb",
+              "DNSName"
+            ]
+          },
+          "HostedZoneId": {
+            "Fn::GetAtt": [
+              "Alb",
+              "CanonicalHostedZoneID"
+            ]
+          },
+          "EvaluateTargetHealth": false
+        }
+      }
     }
   },
   "Outputs": {
@@ -2005,7 +2266,15 @@
     },
     "ApiTunnel": {
       "Value": {
-        "Ref": "ApiTunnel"
+        "Fn::If": [
+          "ReviewerHttpsEnabled",
+          {
+            "Ref": "ReviewerHttpsTunnel"
+          },
+          {
+            "Ref": "ApiTunnel"
+          }
+        ]
       }
     },
     "ReviewerPolicy": {
@@ -2118,6 +2387,28 @@
           ""
         ]
       }
+    },
+    "ReviewerOrigin": {
+      "Value": {
+        "Fn::If": [
+          "ReviewerHttpsEnabled",
+          {
+            "Fn::Sub": "https://${ReviewerHostname}"
+          },
+          ""
+        ]
+      }
+    },
+    "ReviewerPrivateZoneId": {
+      "Value": {
+        "Fn::If": [
+          "ReviewerHttpsEnabled",
+          {
+            "Ref": "ReviewerPrivateZone"
+          },
+          ""
+        ]
+      }
     }
   },
   "Conditions": {
@@ -2135,6 +2426,26 @@
           "Ref": "StaffSessionInvokeEnabled"
         },
         "true"
+      ]
+    },
+    "ReviewerHttpsEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "ReviewerHttpsEnabled"
+        },
+        "true"
+      ]
+    },
+    "ReviewerHttpOnly": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "ReviewerHttpsEnabled"
+            },
+            "true"
+          ]
+        }
       ]
     }
   }

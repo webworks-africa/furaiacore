@@ -19,6 +19,7 @@ def main():
         'AvailabilityZones': [region + 'a', region + 'b'],
         'RelayAmi': 'ami-00000000', 'DbEngineVersion': '17.1', 'RedisEngineVersion': '7.1',
         'S3PrefixListId': 'pl-00000000',
+        'ReviewerHostname': 'review.validation.example.org', 'ReviewerCertificateId': key_id,
         'ImageUri': account + '.dkr.ecr.' + region + '.amazonaws.com/validation@sha256:' + 'a' * 64,
         'StaffPoolId': 'af-south-1_ValidationOnly', 'StaffKeyKmsKeyId': key_id,
         'StaffKeyReaderRoleName': 'validation-api-role',
@@ -39,10 +40,14 @@ def main():
         for filename in ['staging-foundation.json', 'staging-workloads.json']:
             template_path = ROOT / 'infrastructure/cloudformation' / filename
             template = json.loads(template_path.read_text())
-            for enabled, session_enabled in itertools.product([False, True], repeat=2):
+            for enabled, session_enabled, https_enabled in itertools.product([False, True], [False, True], [False, True] if filename == 'staging-foundation.json' else [False]):
                 values = []
                 for name, definition in template['Parameters'].items():
-                    if name in ['StaffKeysEnabled', 'StaffKeyReadsEnabled']:
+                    if name == 'ReviewerHttpsEnabled':
+                        value = str(https_enabled).lower()
+                    elif not https_enabled and name in ['ReviewerHostname', 'ReviewerCertificateId']:
+                        value = ''
+                    elif name in ['StaffKeysEnabled', 'StaffKeyReadsEnabled']:
                         value = str(enabled).lower()
                     elif name in ['StaffSessionInvokeEnabled', 'StaffSessionBrokerEnabled']:
                         value = str(session_enabled).lower()
@@ -63,7 +68,7 @@ def main():
                 subprocess.run([sys.executable, '-c', 'from cfnlint.runner import main; main()',
                                 '-r', region, '--parameter-files', str(parameters), '--', str(template_path)],
                                cwd=ROOT, check=True, timeout=120)
-    print('All key-sharing/session-invocation combinations lint passed with synthetic inputs. No AWS calls or deployment files created.')
+    print('All key-sharing/session-invocation/private-HTTPS combinations lint passed with synthetic inputs. No AWS calls or deployment files created.')
 
 
 if __name__ == '__main__':

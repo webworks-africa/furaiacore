@@ -208,3 +208,15 @@ create the reviewed endpoint next, then opt in to the workload grant using its
 actual ID. Managed login remains, HTTP/session activation and actual staging
 verification remain pending. The endpoint has per-AZ hourly/data charges even
 when workloads and broker execution are disabled. No resources are created now.
+
+
+## Prepared private reviewer HTTPS option (ADR-035)
+
+The original fixed HTTP tunnel is only a disabled-HTTPS preparation path. The
+new default-disabled ReviewerHttpsEnabled option prepares exact-host internal
+ALB TLS/private DNS and fixed local/remote 443 SSM access; enabled mode removes
+HTTP listener/document/relay rules. Review existing certificate/account/domain
+and exact Cognito redirect inputs via private-reviewer-https.md before any
+separately authorized deployment. Staff authentication/counts remain disabled.
+Do not treat localhost HTTP as a managed-login callback or claim reviewer SSO
+operational from these templates. PKCE and actual staging evidence remain pending.
