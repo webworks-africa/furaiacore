@@ -50,8 +50,8 @@ def build_parameters(account_id, hostname, certificate_arn, identity):
     for key in ['StaffCallbackUrl', 'StaffLogoutUrl']:
         if urlsplit(identity[key]).hostname != hostname:
             raise ValueError('Callback and logout must use the exact reviewer hostname.')
-    if identity['StaffCallbackUrl'] == identity['StaffLogoutUrl']:
-        raise ValueError('Callback and signed-out paths must be distinct.')
+    if identity['StaffCallbackUrl'] != 'https://' + hostname + '/staff/callback' or identity['StaffLogoutUrl'] != 'https://' + hostname + '/staff/signed-out':
+        raise ValueError('Reviewer client requires canonical exact /staff/callback and /staff/signed-out URLs, without explicit ports.')
     values = {'ExpectedAccountId': account_id, 'ReviewerHttpsEnabled': 'false',
               'ReviewerHostname': hostname, 'ReviewerCertificateId': match.group(1)}
     return [{'ParameterKey': key, 'ParameterValue': value} for key, value in values.items()]

@@ -605,3 +605,16 @@ See [private HTTPS runbook](docs/runbooks/private-reviewer-https.md) and ADR-035
 Run `infrastructure/tests/verify_reviewer_https.ps1`, then commit/push only the
 `Reviewer-HTTPS-FILES.txt` manifest and require both CI jobs. Browser PKCE and
 actual staging TLS/IAM/SSO evidence remain separate.
+
+### Private reviewer client preparation (C4.2b5c)
+
+The default-disabled client at `/staff/reviewer` uses public-client S256 PKCE and
+only a read-only local staff identity check. Real access/session/binding and signed
+ID-token validation run on the private API; browser tokens stay in memory.
+Node 24 protocol tests are mandatory in CI, with no npm dependencies. Apache access
+logs now omit query strings and credential/referrer headers. The ECS inputs remain
+empty/default-disabled and counts zero; no deployment or activation is included.
+Run `infrastructure/tests/verify_reviewer_client.ps1` for complete Windows acceptance.
+See [ADR-036](docs/adr/ADR-036-reviewer-pkce-client.md) and the
+[reviewer client runbook](docs/runbooks/reviewer-client.md) for reviewed inputs,
+canonical redirect compatibility and the still-pending real browser/AWS evidence.

@@ -750,3 +750,39 @@ here by unavailable PostgreSQL/Redis: 595 cases, 329 database errors and 50
 Redis skips. Docker is unavailable. Audit refresh reached a Packagist proxy
 timeout; cached advisory data reported none but cannot satisfy fresh acceptance.
 Complete Windows no-skip/image/audit checks and both CI jobs remain required.
+
+C4.2b5b complete user local acceptance passed: focused HTTPS 11 tests,
+HTTP 41 / 314, full suite 595 / 3,770 with no skips, Pint, PHPStan, all
+99 infrastructure contracts/12 variants, fresh audit and both isolated image
+checks. The user confirmed both CI jobs green/progression on 2026-10-06.
+Actual certificate/tunnel/DNS/IAM/browser staging evidence remains pending.
+
+### C4.2b5c private reviewer PKCE client — prepared; acceptance pending
+
+ADR-036 introduces a dependency-free backend-served client with S256/state/nonce,
+in-memory tokens, bounded token/config calls, serialized rotating refresh, original
+actor/subject/auth_time pinning, logout generation guards and a read-only actual
+staff identity route. Signed ID correlation uses current trusted keys alongside
+existing uncached access/session/local-binding checks; no ID/email/group permission
+or auto-provisioning is introduced. Routes and API workload remain disabled. The
+workload helper consumes reviewed identity outputs without activation. Redirects
+must now be canonical exact /staff/callback and /staff/signed-out URLs; reprepare
+incompatible reviewed input files without silently rewriting deployments.
+Apache access logs exclude OAuth query codes; CI adds mandatory Node 24 protocol
+tests on every branch push alongside existing real Redis/no-skip and image checks.
+Complete user local acceptance and both CI jobs are required before advancing.
+
+Actual browser/Cognito CORS, MFA, token/refresh/logout/revocation and private HTTPS
+staging drills are pending; app activation is not part of this batch. AppConfig
+dual approval, C3.1/C3.2 operations, enforced limiter/monitoring and live-money
+readiness remain pending. Passing mocks/offline checks is not operational evidence.
+
+C4.2b5c preparation evidence: 39 Node protocol tests, 116 focused PHP tests /
+556 assertions (including real RSA ID verification and reviewer route guards),
+Pint and PHPStan passed. All 106 offline infrastructure contracts, 12 template
+variants and CA hash passed; fresh locked Composer audit reported no advisories.
+The complete-suite attempt cannot satisfy acceptance in this workspace: 610 cases,
+332 database errors (no PostgreSQL service; SQLite fallback has no driver) and
+50 real Redis skips. Docker is unavailable. New runtime-role tests remain required,
+with no skipped integrations accepted. Complete Windows checks and both CI jobs
+are pending, followed by separately authorized real browser/AWS staging evidence.

@@ -17,10 +17,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 use Infrastructure\Staff\CognitoAccessTokenVerifier;
 use Infrastructure\Staff\Contracts\CognitoUserApi;
 use Infrastructure\Staff\TrustedCognitoKeys;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Uid\Uuid;
 use Tests\Support\CognitoTokenFixture;
 use Tests\Support\FakeCognitoUserApi;
@@ -357,6 +359,80 @@ final class CognitoStaffIdentityTest extends TestCase
         $this->assertSame(0, $this->cognitoApi->calls);
         file_put_contents($this->path, $fixture->bundle());
         $call($fixture->token())->assertOk();
+        $this->assertSame(1, $this->cognitoApi->calls);
+    }
+
+    private function enableReviewer(): void
+    {
+        $this->app->instance('env', 'staging');
+        config([
+            'app.debug' => false, 'staff_reviewer.enabled' => true,
+            'staff_reviewer.origin' => 'https://review.furaia.co.za',
+            'staff_reviewer.cognito_origin' => 'https://furaia-staging.auth.af-south-1.amazoncognito.com',
+            'staff_auth.enabled' => true, 'staff_auth.driver' => 'cognito',
+            'staff_cognito.session_transport' => 'broker', 'staff_cognito.session_broker_enabled' => true,
+        ]);
+        $this->cognitoApi->response = ['UserAttributes' => [['Name' => 'sub', 'Value' => CognitoTokenFixture::SUBJECT]]];
+    }
+
+    /**
+     * @param  array<string, mixed>  $claims
+     * @return TestResponse<Response>
+     */
+    private function reviewerCall(array $claims = [], string $nonce = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', bool $refreshed = false): TestResponse
+    {
+        $fixture = CognitoTokenFixture::shared();
+        $id = $fixture->token(array_replace(['token_use' => 'id', 'aud' => CognitoTokenFixture::CLIENT, 'nonce' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'], $claims));
+
+        return $this->asRuntime(fn () => $this->withHeaders([
+            'Authorization' => 'Bearer '.$fixture->token(), 'X-Request-Id' => 'reviewer-runtime-test',
+        ])->postJson('https://review.furaia.co.za/staff/reviewer/identity', [
+            'id_token' => $id, 'nonce' => $nonce, 'refreshed' => $refreshed,
+        ]));
+    }
+
+    public function test_reviewer_identity_checks_signed_id_nonce_access_subject_and_local_binding_under_runtime_role(): void
+    {
+        $this->enableReviewer();
+        $response = $this->reviewerCall();
+        $response->assertOk()->assertJsonPath('staff_user_id', $this->staff->id);
+        $this->assertSame(['staff_user_id', 'expires_at'], array_keys($response->json()));
+        foreach ([['aud' => 'otherclient'], ['sub' => '44444444-4444-4444-8444-444444444444'], ['token_use' => 'access'], ['exp' => time() - 1]] as $claims) {
+            $this->reviewerCall($claims)->assertUnauthorized()->assertJsonPath('error.code', 'UNAUTHENTICATED');
+        }
+        $this->reviewerCall(nonce: str_repeat('b', 43))->assertUnauthorized();
+        $this->reviewerCall(['nonce' => str_repeat('b', 43)], refreshed: true)->assertUnauthorized();
+        $this->assertSame(7, $this->cognitoApi->calls);
+        $this->assertDatabaseCount('staff_credentials', 0);
+        $this->assertDatabaseCount('staff_grants', 0);
+    }
+
+    public function test_reviewer_rechecks_remote_session_and_local_staff_status_on_every_request(): void
+    {
+        $this->enableReviewer();
+        $this->reviewerCall()->assertOk();
+        $this->cognitoApi->failure = new \RuntimeException('SECRET upstream error');
+        $this->reviewerCall()->assertUnauthorized()->assertDontSee('SECRET');
+        $this->cognitoApi->failure = null;
+        $this->reviewerCall()->assertOk();
+        $this->staff->update(['status' => 'DISABLED']);
+        $this->reviewerCall()->assertUnauthorized();
+        $this->staff->update(['status' => 'ACTIVE']);
+        DB::table('staff_external_identities')->where('id', $this->bindingId)->update(['revoked_at' => now()]);
+        $this->reviewerCall()->assertUnauthorized();
+        $this->assertSame(5, $this->cognitoApi->calls);
+    }
+
+    public function test_reviewer_rejects_stale_trust_before_remote_session_and_recovers_from_new_bundle(): void
+    {
+        $this->enableReviewer();
+        file_put_contents($this->path, CognitoTokenFixture::shared()->bundle(time() - 3601));
+        $this->reviewerCall()->assertUnauthorized();
+        $this->assertSame(0, $this->cognitoApi->calls);
+        file_put_contents($this->path, CognitoTokenFixture::shared()->bundle());
+        $this->reviewerCall()->assertOk();
+        config(['staff_reviewer.enabled' => false]);
+        $this->reviewerCall()->assertNotFound();
         $this->assertSame(1, $this->cognitoApi->calls);
     }
 

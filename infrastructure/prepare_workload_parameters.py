@@ -53,6 +53,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--foundation-outputs', type=Path, required=True, help='Reviewed describe-stacks JSON or exported Outputs array')
     parser.add_argument('--staff-key-outputs', type=Path, help='Optional reviewed publisher outputs; fills inputs without activation')
+    parser.add_argument('--staff-identity-outputs', type=Path, help='Optional reviewed identity outputs; requires key outputs, fills client/domain without activation')
     parser.add_argument('--staff-session-outputs', type=Path, help='Optional reviewed broker outputs; requires reviewed private endpoint output and never activates')
     parser.add_argument('--account-id', required=True)
     parser.add_argument('--image-uri', required=True)
@@ -65,6 +66,22 @@ def main():
             raise ValueError('Image must be a digest in the supplied staging account and region')
         values = read_outputs(args.foundation_outputs, args.account_id)
         staff = staff_inputs(read_outputs(args.staff_key_outputs, args.account_id), args.account_id) if args.staff_key_outputs else {}
+        reviewer = {'StaffLoginBaseUrl': '', 'StaffClientId': '', 'ReviewerOrigin': ''}
+        origin = values.get('ReviewerOrigin', '')
+        if origin and (len(origin) > 261 or re.fullmatch(r'https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?', origin) is None):
+            raise ValueError('Reviewed private reviewer origin invalid')
+        reviewer['ReviewerOrigin'] = origin
+        if args.staff_identity_outputs:
+            if not args.staff_key_outputs:
+                raise ValueError('Reviewed key outputs required to match the identity pool')
+            identity = read_outputs(args.staff_identity_outputs, args.account_id)
+            if identity.get('StaffIssuer') != 'https://cognito-idp.af-south-1.amazonaws.com/' + staff['StaffPoolId']:
+                raise ValueError('Identity and trusted key publisher pools differ')
+            login = identity.get('StaffLoginBaseUrl', '')
+            client = identity.get('StaffClientId', '')
+            if re.fullmatch(r'https://[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])\.auth\.af-south-1\.amazoncognito\.com', login) is None or re.fullmatch(r'[a-z0-9]{1,128}', client) is None:
+                raise ValueError('Reviewed managed login origin or client invalid')
+            reviewer.update({'StaffLoginBaseUrl': login, 'StaffClientId': client})
         session = {}
         if args.staff_session_outputs:
             broker = read_outputs(args.staff_session_outputs, args.account_id)
@@ -80,6 +97,7 @@ def main():
                  'ApiCount': '0', 'WorkerCount': '0', 'RefresherCount': '0',
                  'RuntimeAcceptance': 'pending', 'StaffKeysEnabled': 'false',
                  'StaffSessionBrokerEnabled': 'false', 'StaffSessionEndpointId': session.get('StaffSessionEndpointId', ''),
+                 **reviewer,
                  'StaffPoolId': staff.get('StaffPoolId', ''), 'StaffKeyKmsKeyId': staff.get('StaffKeyKmsKeyId', '')}
         parameters = []
         for name, definition in template['Parameters'].items():

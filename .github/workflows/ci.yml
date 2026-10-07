@@ -64,6 +64,14 @@ jobs:
           extensions: pdo_pgsql, pgsql, bcmath, mbstring, openssl, tokenizer, xml, ctype, json, fileinfo, curl, pcntl, redis
           coverage: none
 
+      - name: Setup reviewer client test runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Reviewer PKCE protocol tests
+        run: node --test tests/Reviewer/*.test.mjs
+
       - name: Setup Composer cache
         uses: actions/cache@v4
         with:

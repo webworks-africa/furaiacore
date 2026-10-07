@@ -142,6 +142,25 @@
       "Default": "",
       "AllowedPattern": "^$|vpce-[a-f0-9]+",
       "Description": "Actual private Lambda endpoint ID from reviewed foundation outputs; pins Invoke IAM."
+    },
+    "ReviewerOrigin": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "|https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?",
+      "MaxLength": 261,
+      "Description": "Exact reviewed private HTTPS origin from foundation; reviewer activation remains disabled."
+    },
+    "StaffLoginBaseUrl": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "|https://[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])\\.auth\\.af-south-1\\.amazoncognito\\.com",
+      "Description": "Exact reviewed identity stack managed-login origin; not an issuer or custom domain."
+    },
+    "StaffClientId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "|[a-z0-9]{1,128}",
+      "Description": "Reviewed public staff app client ID; not a client secret. Staff authentication remains disabled."
     }
   },
   "Rules": {
@@ -727,6 +746,28 @@
                     },
                     ""
                   ]
+                }
+              },
+              {
+                "Name": "STAFF_REVIEWER_ENABLED",
+                "Value": "false"
+              },
+              {
+                "Name": "STAFF_REVIEWER_ORIGIN",
+                "Value": {
+                  "Ref": "ReviewerOrigin"
+                }
+              },
+              {
+                "Name": "STAFF_REVIEWER_COGNITO_ORIGIN",
+                "Value": {
+                  "Ref": "StaffLoginBaseUrl"
+                }
+              },
+              {
+                "Name": "STAFF_COGNITO_CLIENT_ID",
+                "Value": {
+                  "Ref": "StaffClientId"
                 }
               }
             ],
