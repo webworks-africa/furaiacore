@@ -75,7 +75,8 @@ fixed SSM tunnel. The private HTTP segments are documented in ADR-012.
    It never calls migrate:fresh or seeds financial data automatically. Review
    staging fixture/onboarding setup separately; empty databases lack currency,
    legal entity/chart and product data required for meaningful financial flows.
-8. Resolve ADR-012 runtime-role defects in a related batch. Prove onboarding,
+8. Earlier local/CI batches addressed the identified ADR-012 runtime-role defects.
+   Prove the accepted implementation in actual staging: onboarding,
    account opening, holds, posting, payouts, callbacks, idempotency replay,
    reconciliation and staff workflows on furaia_app. Negative role permission
    tests alone are not sufficient. Capture application and database evidence.
@@ -223,3 +224,9 @@ and exact Cognito redirect inputs via private-reviewer-https.md before any
 separately authorized deployment. Staff authentication/counts remain disabled.
 Do not treat localhost HTTP as a managed-login callback or claim reviewer SSO
 operational from these templates. PKCE and actual staging evidence remain pending.
+
+## Consolidated offline preflight
+
+Use docs/runbooks/staging-preflight.md and infrastructure/staging_preflight.py to
+inventory required inputs and review disabled parameter sets. Report completion
+never authorizes provisioning or substitutes for actual AWS and runtime evidence.

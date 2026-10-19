@@ -1,0 +1,9 @@
+.github/workflows/ci.yml
+README.md
+docs/ROADMAP.md
+docs/runbooks/staging-foundation.md
+docs/runbooks/staging-preflight.md
+infrastructure/staging_preflight.py
+infrastructure/tests/test_staging_preflight.py
+infrastructure/tests/verify_staging_preflight.ps1
+Staging-Preflight-FILES.txt

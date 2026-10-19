@@ -851,3 +851,26 @@ The full PHP attempt remains blocked in this preparation environment: 610 cases,
 332 database errors and 50 real-Redis skips; Docker is unavailable. These are not
 successful full-suite/image checks. User local no-skip/image acceptance and both
 CI jobs are required before code acceptance; no actual AWS behavior was verified.
+
+C4.3a user local acceptance reached its final success message: PHP 610 tests /
+3,971 assertions with no skips, 128 infrastructure contracts, Pint, PHPStan, audit
+and container checks passed. Both CI jobs were confirmed green by the user.
+Actual approval execution, distinct human assignments and AWS staging remain pending.
+
+### Staging preflight and evidence handoff — prepared; acceptance pending
+
+Offline disabled-input inventory/review now binds six source templates and resolved
+inputs by SHA-256, lists missing inputs, rejects activation and malformed inputs,
+and reports every operational evidence item pending. No AWS SDK calls, deployments,
+permissions, workloads or notifications are introduced. A complete local report is
+not authorization, remote validation, or live-money readiness. The consolidated
+runbook documents dependency order and corrects the old instruction to fix runtime
+code already accepted locally/CI; staging execution remains required.
+
+Preflight preparation evidence: 12 focused tests and all 140 infrastructure
+contracts passed. The first infrastructure invocation exited with a local library
+error; a clean rerun passed all templates/variants and CA validation without any
+validator change or skipped check. Pint, PHPStan and fresh Composer audit passed.
+The full PHP attempt here remains blocked: 610 cases, 332 database errors and
+50 real-Redis skips; Docker is unavailable. User local no-skip/container acceptance
+and both CI jobs are still required for this batch. No AWS calls were made.

@@ -643,3 +643,13 @@ Run `infrastructure/tests/verify_appconfig_approval.ps1` for full local acceptan
 See [ADR-038](docs/adr/ADR-038-false-only-appconfig-approval.md) and the
 [approval runbook](docs/runbooks/appconfig-false-approval.md) for deployment inputs,
 broader-permission limitations and still-required real AWS/two-person evidence.
+
+### Offline staging preflight and evidence handoff
+
+See docs/runbooks/staging-preflight.md. infrastructure/staging_preflight.py inventories
+required inputs for all six templates or reviews explicit local parameter files.
+It accepts only disabled definitions, reports missing inputs and binds source/input
+digests without printing values. Exit 0 never authorizes deployment or verifies AWS
+state; every operational evidence requirement stays pending. Run the complete local
+acceptance with infrastructure/tests/verify_staging_preflight.ps1, then require both
+CI jobs. No AWS resources, uploads or notifications are created by these checks.
