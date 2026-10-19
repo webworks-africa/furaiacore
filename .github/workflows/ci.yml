@@ -137,7 +137,7 @@ jobs:
           python-version: '3.12'
       - name: Install CloudFormation validator
         run: python -m pip install -r infrastructure/requirements.txt
-      - name: Validate templates, key/session/HTTPS combinations, contracts and CA hash
+      - name: Validate templates, approval controls, key/session/HTTPS combinations and CA hash
         run: python infrastructure/validate_staging.py
       - name: Check entrypoint syntax
         run: bash -n infrastructure/container/entrypoint.sh infrastructure/container/staff-keys.sh

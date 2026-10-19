@@ -1,6 +1,6 @@
 # ADR-037: Mandatory reviewer browser acceptance and lifecycle repair
 
-Status: prepared; complete user local/CI acceptance and actual staging pending.
+Status: user local acceptance and both CI jobs passed; actual staging pending.
 Date: 2026-10-19. Follows ADR-036. No deployment or activation authorization.
 
 ## Problem and decision

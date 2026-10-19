@@ -1,0 +1,16 @@
+.github/workflows/ci.yml
+README.md
+docs/ROADMAP.md
+docs/adr/ADR-012-private-staging-foundation.md
+docs/adr/ADR-037-reviewer-browser-acceptance.md
+docs/adr/ADR-038-false-only-appconfig-approval.md
+docs/runbooks/staging-foundation.md
+docs/runbooks/appconfig-false-approval.md
+infrastructure/automation/appconfig_approval.py
+infrastructure/cloudformation/staging-appconfig-approval.json
+infrastructure/prepare_appconfig_approval_parameters.py
+infrastructure/prepare_appconfig_change.py
+infrastructure/validate_staging.py
+infrastructure/tests/test_appconfig_approval.py
+infrastructure/tests/verify_appconfig_approval.ps1
+AppConfig-Approval-FILES.txt

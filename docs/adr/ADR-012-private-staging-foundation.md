@@ -63,7 +63,8 @@ The AppConfig foundation defines application furaia, environment staging,
 profile monetary-flags, strict boolean schema and an initial false hosted
 version. It intentionally has no AppConfig Deployment resource. An approved
 false-version deployment must precede activation; author/deployer separation
-and two-person approval remain a separate C4 batch. Governance freshness
+and two-person approval are prepared in ADR-038 as a disabled false-only workflow;
+actual account identity/approval/false-deployment evidence remains pending. Governance freshness
 stays exactly 90 seconds. Refresher services run the long-lived command,
 never --once, and two replicas can later exercise lease takeover.
 

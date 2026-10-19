@@ -631,3 +631,15 @@ restore handling; authentication and workloads stay disabled. Run
 See [ADR-037](docs/adr/ADR-037-reviewer-browser-acceptance.md) and the
 [browser acceptance runbook](docs/runbooks/reviewer-browser-acceptance.md).
 These browser doubles do not establish actual AWS/TLS/Cognito staging evidence.
+
+### False-only AppConfig approval preparation (C4.3a)
+
+A separate default-disabled template defines author/checker Identity Center role
+separation and an SSM Automation approval path for initial false configurations.
+Candidate bytes/version/hash and fresh service approval metadata are checked
+before submission; true candidates deny. No resources, notifications, IAM
+assignments, deployments or application activation occur during preparation.
+Run `infrastructure/tests/verify_appconfig_approval.ps1` for full local acceptance.
+See [ADR-038](docs/adr/ADR-038-false-only-appconfig-approval.md) and the
+[approval runbook](docs/runbooks/appconfig-false-approval.md) for deployment inputs,
+broader-permission limitations and still-required real AWS/two-person evidence.

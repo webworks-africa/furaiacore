@@ -793,7 +793,7 @@ audit and both image checks. The complete fail-fast verifier reached success.
 The user authorized progression after the commit/push/two-job CI checkpoint on
 2026-10-19; no commit hash was supplied here. Actual staging remains pending.
 
-### C4.2b5d reviewer browser acceptance — prepared; acceptance pending
+### C4.2b5d reviewer browser acceptance — locally and CI verified
 
 ADR-037 adds a locked, test-only Chromium suite using actual controller page/asset
 responses and fake Cognito/identity boundaries, with unexpected requests aborted.
@@ -818,3 +818,36 @@ SQLite fallback driver) and 50 real-Redis skips. Docker is unavailable. Fresh
 Composer audit could not complete because Packagist's proxy connection timed out;
 that is not a successful audit. No dependencies were upgraded to bypass it.
 Complete user local no-skip/image/audit acceptance and both CI jobs are required.
+
+C4.2b5d complete user local acceptance passed after Redis recovery: 18 browser
+tests, 43 Node tests, full PHP 610 / 3,971 with no skips, audits, all 106
+infrastructure contracts/variants and both isolated image checks. The complete
+verifier reached its final success message. The user confirmed all green at the
+two-job CI checkpoint on 2026-10-19. Actual AWS staging remains pending.
+
+### C4.3a false-only AppConfig author/checker foundation — prepared; acceptance pending
+
+ADR-038 uses Systems Manager Automation plus separate Identity Center author/checker
+roles. AWS Change Manager is closed to new customers; no new-account availability
+is assumed. Default-disabled definitions bind exact numeric document/version,
+execution metadata, checker role and original candidate SHA-256. One approval is
+required in addition to the author; false-only bytes are revalidated before
+submission. Interactive/nested/targeted/overridden execution and stale/missing
+approval deny. There is no automatic deployment or notification, no IAM assignment
+change and no application activation. Helper output is offline, disabled and
+exclusive. Real credentials come only from the SSM execution role.
+
+Only the defined roles are scoped here: actual distinct human assignments, broader
+identity permissions/guardrails and account administrator exceptions need independent
+review. Offline tests do not prove AWS IAM/SSM behavior. Complete local/CI acceptance
+and separately authorized false-deployment/refresher evidence are required. C4
+operational approval completion, future true flag changes, C3.1/C3.2 operational
+drills, R1 hardening and live-money gates remain pending.
+
+C4.3a preparation evidence: 22 focused approval tests and all 128 offline
+infrastructure contracts, template variants and CA hash passed. Existing browser
+18 and Node 43 tests passed; Pint, PHPStan and a fresh Composer audit passed.
+The full PHP attempt remains blocked in this preparation environment: 610 cases,
+332 database errors and 50 real-Redis skips; Docker is unavailable. These are not
+successful full-suite/image checks. User local no-skip/image acceptance and both
+CI jobs are required before code acceptance; no actual AWS behavior was verified.

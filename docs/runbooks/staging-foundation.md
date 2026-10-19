@@ -36,7 +36,7 @@ substitution placeholders embedded in templates.
 | Provisioning principal | Reviewed permissions for CFN/IAM/KMS/EC2/RDS/Redis/ECR/Logs/SSM/AppConfig/S3/CloudTrail; application/reviewer roles cannot provision |
 | RuntimeAcceptance | pending until locked-role workflows and prerequisite evidence pass |
 | Desired counts | Defaults all zero; later API=1, worker=1, refresher=2 for takeover exercises |
-| Approval and operational ownership | Named account administrator, infrastructure approver, AppConfig author/deployer and outage-test owner |
+| Approval and operational ownership | Named account administrator, infrastructure approver, AppConfig author/checker, approval-definition owner and outage-test owner |
 
 The account must support service-linked roles and have sufficient quotas.
 Check private endpoint availability and policies in af-south-1 before
@@ -79,9 +79,12 @@ fixed SSM tunnel. The private HTTP segments are documented in ADR-012.
    account opening, holds, posting, payouts, callbacks, idempotency replay,
    reconciliation and staff workflows on furaia_app. Negative role permission
    tests alone are not sufficient. Capture application and database evidence.
-9. Approve/deploy only the initial false AppConfig version through the reviewed
-   author/deployer path. No AppConfig deployment is automated by these templates.
-   C4 two-person changes still need implementation and verification.
+9. Before the initial false AppConfig deployment, use the separate disabled
+   author/checker foundation and preparation requirements in
+   docs/runbooks/appconfig-false-approval.md (ADR-038). It does not deploy on
+   provisioning. Activation, distinct human assignments, actual IAM/SSM controls
+   and false deployment completion need independent review and separate explicit
+   authorization; do not bypass this path with a direct deployment command.
 10. Only after those prerequisites and deployment authorization, attest
     RuntimeAcceptance=verified and set desired counts. Start refresher first,
     check Redis publication and its 90-second age bound; then worker/API.

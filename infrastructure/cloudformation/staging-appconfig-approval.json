@@ -1,0 +1,985 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Furaia false-only AppConfig author/checker workflow. Default disabled; no Deployment or notifications.",
+  "Parameters": {
+    "ExpectedAccountId": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}"
+    },
+    "AppConfigApplicationId": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9]{4,7}"
+    },
+    "AppConfigEnvironmentId": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9]{4,7}"
+    },
+    "AppConfigProfileId": {
+      "Type": "String",
+      "AllowedPattern": "[a-z0-9]{4,7}"
+    },
+    "AuthorSsoRolePath": {
+      "Type": "String",
+      "AllowedPattern": "aws-reserved/sso\\.amazonaws\\.com/(?:[a-z]{2}-[a-z]+-[0-9]/)?AWSReservedSSO_[A-Za-z0-9_+=,.@-]+_[a-f0-9]{16}",
+      "MaxLength": 512
+    },
+    "CheckerSsoRolePath": {
+      "Type": "String",
+      "AllowedPattern": "aws-reserved/sso\\.amazonaws\\.com/(?:[a-z]{2}-[a-z]+-[0-9]/)?AWSReservedSSO_[A-Za-z0-9_+=,.@-]+_[a-f0-9]{16}",
+      "MaxLength": 512
+    },
+    "ExecutionEnabled": {
+      "Type": "String",
+      "AllowedValues": [
+        "false",
+        "true"
+      ],
+      "Default": "false"
+    },
+    "ReviewedDocumentVersion": {
+      "Type": "String",
+      "AllowedPattern": "[1-9][0-9]{0,5}",
+      "Default": "1",
+      "Description": "Explicit numeric approved SSM document version; never $DEFAULT or $LATEST."
+    },
+    "IdentitySeparationAcceptance": {
+      "Type": "String",
+      "AllowedValues": [
+        "pending",
+        "verified"
+      ],
+      "Default": "pending"
+    },
+    "OperatorPermissionsAcceptance": {
+      "Type": "String",
+      "AllowedValues": [
+        "pending",
+        "verified"
+      ],
+      "Default": "pending"
+    }
+  },
+  "Rules": {
+    "AccountAndRegion": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "ExpectedAccountId"
+              },
+              {
+                "Ref": "AWS::AccountId"
+              }
+            ]
+          },
+          "AssertDescription": "Dedicated reviewed staging account only."
+        },
+        {
+          "Assert": {
+            "Fn::Equals": [
+              {
+                "Ref": "AWS::Region"
+              },
+              "af-south-1"
+            ]
+          },
+          "AssertDescription": "af-south-1 only."
+        }
+      ]
+    },
+    "SeparateIdentityRoles": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "AuthorSsoRolePath"
+                  },
+                  {
+                    "Ref": "CheckerSsoRolePath"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Author and checker Identity Center roles must differ; human assignments also require independent review."
+        }
+      ]
+    },
+    "ActivationEvidence": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Or": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "ExecutionEnabled"
+                  },
+                  "false"
+                ]
+              },
+              {
+                "Fn::And": [
+                  {
+                    "Fn::Equals": [
+                      {
+                        "Ref": "IdentitySeparationAcceptance"
+                      },
+                      "verified"
+                    ]
+                  },
+                  {
+                    "Fn::Equals": [
+                      {
+                        "Ref": "OperatorPermissionsAcceptance"
+                      },
+                      "verified"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Independent human separation and broader operator-permission evidence required before enablement."
+        }
+      ]
+    }
+  },
+  "Conditions": {
+    "Enabled": {
+      "Fn::And": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "ExecutionEnabled"
+            },
+            "true"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "IdentitySeparationAcceptance"
+            },
+            "verified"
+          ]
+        },
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "OperatorPermissionsAcceptance"
+            },
+            "verified"
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Strategy": {
+      "Type": "AWS::AppConfig::DeploymentStrategy",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "furaia-flag-false-only-${AWS::AccountId}-${AWS::Region}"
+        },
+        "DeploymentDurationInMinutes": 0,
+        "FinalBakeTimeInMinutes": 0,
+        "GrowthFactor": 100,
+        "GrowthType": "LINEAR",
+        "ReplicateTo": "NONE"
+      }
+    },
+    "ExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "furaia-flag-automation-${AWS::AccountId}-${AWS::Region}"
+        },
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "Service": "ssm.amazonaws.com"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "FixedAppConfigOnly",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Fn::If": [
+                    "Enabled",
+                    {
+                      "Effect": "Allow",
+                      "Action": "appconfig:GetHostedConfigurationVersion",
+                      "Resource": [
+                        {
+                          "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}"
+                        },
+                        {
+                          "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/configurationprofile/${AppConfigProfileId}"
+                        }
+                      ]
+                    },
+                    {
+                      "Effect": "Deny",
+                      "Action": "appconfig:*",
+                      "Resource": "*"
+                    }
+                  ]
+                },
+                {
+                  "Fn::If": [
+                    "Enabled",
+                    {
+                      "Effect": "Allow",
+                      "Action": "appconfig:StartDeployment",
+                      "Resource": [
+                        {
+                          "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}"
+                        },
+                        {
+                          "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/configurationprofile/${AppConfigProfileId}"
+                        },
+                        {
+                          "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/environment/${AppConfigEnvironmentId}"
+                        },
+                        {
+                          "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:deploymentstrategy/${Strategy}"
+                        }
+                      ]
+                    },
+                    {
+                      "Effect": "Deny",
+                      "Action": "appconfig:*",
+                      "Resource": "*"
+                    }
+                  ]
+                },
+                {
+                  "Fn::If": [
+                    "Enabled",
+                    {
+                      "Effect": "Allow",
+                      "Action": "ssm:AddTagsToResource",
+                      "Resource": {
+                        "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+                      },
+                      "Condition": {
+                        "StringEquals": {
+                          "aws:RequestTag/FuraiaAppConfigApproval": "false-v1"
+                        },
+                        "ForAllValues:StringEquals": {
+                          "aws:TagKeys": [
+                            "FuraiaAppConfigApproval"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "Effect": "Deny",
+                      "Action": "ssm:AddTagsToResource",
+                      "Resource": "*"
+                    }
+                  ]
+                },
+                {
+                  "Fn::If": [
+                    "Enabled",
+                    {
+                      "Effect": "Allow",
+                      "Action": "ssm:GetAutomationExecution",
+                      "Resource": {
+                        "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+                      }
+                    },
+                    {
+                      "Effect": "Deny",
+                      "Action": "ssm:GetAutomationExecution",
+                      "Resource": "*"
+                    }
+                  ]
+                },
+                {
+                  "Fn::If": [
+                    "Enabled",
+                    {
+                      "Effect": "Allow",
+                      "Action": "iam:PassRole",
+                      "Resource": {
+                        "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/furaia-flag-automation-${AWS::AccountId}-${AWS::Region}"
+                      },
+                      "Condition": {
+                        "StringEquals": {
+                          "iam:PassedToService": "ssm.amazonaws.com"
+                        }
+                      }
+                    },
+                    {
+                      "Effect": "Deny",
+                      "Action": "iam:PassRole",
+                      "Resource": "*"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "AuthorRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "furaia-flag-author-${AWS::AccountId}-${AWS::Region}"
+        },
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${AuthorSsoRolePath}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "AuthorAccess": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "ManagedPolicyName": {
+          "Fn::Sub": "furaia-flag-author-access-${AWS::AccountId}-${AWS::Region}"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AuthorRole",
+                  "Arn"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CheckerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": {
+          "Fn::Sub": "furaia-flag-checker-${AWS::AccountId}-${AWS::Region}"
+        },
+        "MaxSessionDuration": 3600,
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${CheckerSsoRolePath}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CheckerAccess": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "ManagedPolicyName": {
+          "Fn::Sub": "furaia-flag-checker-access-${AWS::AccountId}-${AWS::Region}"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "sts:AssumeRole",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "CheckerRole",
+                  "Arn"
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "AuthorRolePermissions": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": "SeparatedControl",
+        "Roles": [
+          {
+            "Ref": "AuthorRole"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "appconfig:GetHostedConfigurationVersion",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/configurationprofile/${AppConfigProfileId}"
+                }
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": "appconfig:GetDeployment",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/environment/${AppConfigEnvironmentId}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/environment/${AppConfigEnvironmentId}/deployment/*"
+                }
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": "ssm:GetAutomationExecution",
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/FuraiaAppConfigApproval": "false-v1"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "ssm:GetDocument",
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ApprovalDocument}"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "iam:PassRole",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "ExecutionRole",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "StringEquals": {
+                  "iam:PassedToService": "ssm.amazonaws.com"
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Action": [
+                "appconfig:StartDeployment",
+                "appconfig:StopDeployment",
+                "appconfig:Delete*",
+                "appconfig:Update*",
+                "ssm:UpdateDocument*",
+                "ssm:DeleteDocument",
+                "ssm:UpdateDocumentDefaultVersion",
+                "ssm:AddTagsToResource",
+                "ssm:RemoveTagsFromResource",
+                "sts:AssumeRole"
+              ],
+              "Resource": "*"
+            },
+            {
+              "Effect": "Deny",
+              "Action": "ssm:SendAutomationSignal",
+              "Resource": "*"
+            },
+            {
+              "Fn::If": [
+                "Enabled",
+                {
+                  "Effect": "Allow",
+                  "Action": "appconfig:CreateHostedConfigurationVersion",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/configurationprofile/${AppConfigProfileId}"
+                    }
+                  ]
+                },
+                {
+                  "Effect": "Deny",
+                  "Action": "appconfig:CreateHostedConfigurationVersion",
+                  "Resource": "*"
+                }
+              ]
+            },
+            {
+              "Fn::If": [
+                "Enabled",
+                {
+                  "Effect": "Allow",
+                  "Action": "ssm:StartAutomationExecution",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-definition/${ApprovalDocument}:${ReviewedDocumentVersion}"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ApprovalDocument}"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+                    }
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ssm:DocumentVersion": {
+                        "Ref": "ReviewedDocumentVersion"
+                      }
+                    },
+                    "Null": {
+                      "aws:TagKeys": "true"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Deny",
+                  "Action": "ssm:StartAutomationExecution",
+                  "Resource": "*"
+                }
+              ]
+            },
+            {
+              "Fn::If": [
+                "Enabled",
+                {
+                  "Effect": "Allow",
+                  "Action": "iam:PassRole",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "ExecutionRole",
+                      "Arn"
+                    ]
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "ssm.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Deny",
+                  "Action": "iam:PassRole",
+                  "Resource": "*"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "CheckerRolePermissions": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": "SeparatedControl",
+        "Roles": [
+          {
+            "Ref": "CheckerRole"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "appconfig:GetHostedConfigurationVersion",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/configurationprofile/${AppConfigProfileId}"
+                }
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": "appconfig:GetDeployment",
+              "Resource": [
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/environment/${AppConfigEnvironmentId}"
+                },
+                {
+                  "Fn::Sub": "arn:${AWS::Partition}:appconfig:${AWS::Region}:${AWS::AccountId}:application/${AppConfigApplicationId}/environment/${AppConfigEnvironmentId}/deployment/*"
+                }
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": "ssm:GetAutomationExecution",
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/FuraiaAppConfigApproval": "false-v1"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "ssm:GetDocument",
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${ApprovalDocument}"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "iam:PassRole",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "ExecutionRole",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "StringEquals": {
+                  "iam:PassedToService": "ssm.amazonaws.com"
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Action": [
+                "appconfig:StartDeployment",
+                "appconfig:StopDeployment",
+                "appconfig:Delete*",
+                "appconfig:Update*",
+                "ssm:UpdateDocument*",
+                "ssm:DeleteDocument",
+                "ssm:UpdateDocumentDefaultVersion",
+                "ssm:AddTagsToResource",
+                "ssm:RemoveTagsFromResource",
+                "sts:AssumeRole"
+              ],
+              "Resource": "*"
+            },
+            {
+              "Effect": "Deny",
+              "Action": [
+                "ssm:StartAutomationExecution",
+                "appconfig:CreateHostedConfigurationVersion"
+              ],
+              "Resource": "*"
+            },
+            {
+              "Fn::If": [
+                "Enabled",
+                {
+                  "Effect": "Allow",
+                  "Action": "ssm:SendAutomationSignal",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-execution/*"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/FuraiaAppConfigApproval": "false-v1"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Deny",
+                  "Action": "ssm:SendAutomationSignal",
+                  "Resource": "*"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "ApprovalDocument": {
+      "Type": "AWS::SSM::Document",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "furaia-flag-approve-false-${AWS::AccountId}-${AWS::Region}"
+        },
+        "DocumentType": "Automation",
+        "DocumentFormat": "JSON",
+        "UpdateMethod": "NewVersion",
+        "Content": {
+          "schemaVersion": "0.3",
+          "description": "Bounded independent false-only AppConfig approval. No notifications. Requires reviewed identity separation.",
+          "assumeRole": {
+            "Fn::GetAtt": [
+              "ExecutionRole",
+              "Arn"
+            ]
+          },
+          "parameters": {
+            "ConfigurationVersion": {
+              "type": "String",
+              "allowedPattern": "^[1-9][0-9]{0,8}$"
+            },
+            "CandidateSha256": {
+              "type": "String",
+              "allowedPattern": "^[a-f0-9]{64}$"
+            },
+            "ChangeId": {
+              "type": "String",
+              "allowedPattern": "^[A-Z0-9][A-Z0-9._-]{0,63}$"
+            }
+          },
+          "mainSteps": [
+            {
+              "name": "inspectCandidate",
+              "action": "aws:executeScript",
+              "timeoutSeconds": 30,
+              "maxAttempts": 1,
+              "onFailure": "Abort",
+              "inputs": {
+                "Runtime": "python3.12",
+                "Handler": "handler",
+                "InputPayload": {
+                  "enabled": {
+                    "Fn::If": [
+                      "Enabled",
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "phase": "inspect",
+                  "application": {
+                    "Ref": "AppConfigApplicationId"
+                  },
+                  "environment": {
+                    "Ref": "AppConfigEnvironmentId"
+                  },
+                  "profile": {
+                    "Ref": "AppConfigProfileId"
+                  },
+                  "strategy": {
+                    "Ref": "Strategy"
+                  },
+                  "version": "{{ ConfigurationVersion }}",
+                  "sha256": "{{ CandidateSha256 }}",
+                  "approval": "pending",
+                  "executionId": "{{ automation:EXECUTION_ID }}",
+                  "documentName": {
+                    "Fn::Sub": "furaia-flag-approve-false-${AWS::AccountId}-${AWS::Region}"
+                  },
+                  "documentVersion": {
+                    "Ref": "ReviewedDocumentVersion"
+                  }
+                },
+                "Script": "\"\"\"Embedded SSM Automation code. No invocation, client or AWS call at import time.\"\"\"\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\n\nFLAG = 'furaia.money_writes_enabled'\n\n\ndef invalid():\n    raise ValueError('AppConfig approval failed closed. Inspect execution and deployment state before any retry.') from None\n\n\ndef unique_object(pairs):\n    result = {}\n    for key, value in pairs:\n        if key in result:\n            invalid()\n        result[key] = value\n    return result\n\n\ndef validate_content(raw):\n    if not isinstance(raw, bytes) or not 1 <= len(raw) <= 1024:\n        invalid()\n    try:\n        value = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)\n    except (ValueError, UnicodeError):\n        invalid()\n    # Initial staging approval only. Enabling writes requires a separate reviewed batch.\n    if not isinstance(value, dict) or set(value) != {FLAG} or value[FLAG] is not False:\n        invalid()\n    return hashlib.sha256(raw).hexdigest()\n\n\ndef sdk_client(service):\n    import boto3\n    from botocore.config import Config\n    if service not in ('appconfig', 'ssm'):\n        invalid()\n    return boto3.client(service, region_name='af-south-1',\n                        endpoint_url='https://' + service + '.af-south-1.amazonaws.com',\n                        config=Config(connect_timeout=2, read_timeout=5,\n                                      retries={'total_max_attempts': 1, 'mode': 'standard'}, proxies={}))\n\n\ndef run(events, factory=sdk_client):\n    try:\n        required = {'enabled', 'phase', 'application', 'environment', 'profile', 'strategy', 'version', 'sha256', 'approval', 'executionId', 'documentName', 'documentVersion'}\n        if not isinstance(events, dict) or set(events) != required or events['enabled'] != 'true':\n            invalid()\n        if events['phase'] not in ('inspect', 'deploy') or (events['phase'] == 'deploy' and events['approval'] != 'Approved'):\n            invalid()\n        for field in ('application', 'environment', 'profile', 'strategy'):\n            if not isinstance(events[field], str) or re.fullmatch(r'[a-z0-9]{4,7}', events[field]) is None:\n                invalid()\n        if not isinstance(events['version'], str) or re.fullmatch(r'[1-9][0-9]{0,8}', events['version']) is None:\n            invalid()\n        if not isinstance(events['sha256'], str) or re.fullmatch(r'[a-f0-9]{64}', events['sha256']) is None:\n            invalid()\n        if not isinstance(events['executionId'], str) or re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', events['executionId']) is None:\n            invalid()\n        if not isinstance(events['documentName'], str) or re.fullmatch(r'furaia-flag-approve-false-[0-9]{12}-af-south-1', events['documentName']) is None:\n            invalid()\n        if not isinstance(events['documentVersion'], str) or re.fullmatch(r'[1-9][0-9]{0,5}', events['documentVersion']) is None:\n            invalid()\n        ssm = factory('ssm')\n        execution = ssm.get_automation_execution(AutomationExecutionId=events['executionId']).get('AutomationExecution', {})\n        if execution.get('Mode') != 'Auto' or execution.get('AutomationExecutionId') != events['executionId'] or execution.get('DocumentName') != events['documentName'] or execution.get('DocumentVersion') != events['documentVersion']:\n            invalid()\n        if any(execution.get(key) for key in ['ParentAutomationExecutionId', 'TargetLocations', 'TargetLocationsURL', 'TargetMaps', 'TargetParameterName', 'Targets']):\n            invalid()\n        steps = execution.get('StepExecutions', [])\n        if not isinstance(steps, list) or execution.get('StepExecutionsTruncated') or any(not isinstance(step, dict) or step.get('OverriddenParameters') for step in steps):\n            invalid()\n        if events['phase'] == 'deploy':\n            approvals = [step for step in steps if step.get('StepName') == 'independentApproval']\n            if len(approvals) != 1 or approvals[0].get('StepStatus') != 'Success':\n                invalid()\n            ended = approvals[0].get('ExecutionEndTime')\n            if not isinstance(ended, datetime) or ended.tzinfo is None or not 0 <= datetime.now(timezone.utc).timestamp() - ended.timestamp() <= 60:\n                invalid()\n        if events['phase'] == 'inspect':\n            ssm.add_tags_to_resource(ResourceType='Automation', ResourceId=events['executionId'],\n                Tags=[{'Key': 'FuraiaAppConfigApproval', 'Value': 'false-v1'}])\n        client = factory('appconfig')\n        version = int(events['version'])\n        candidate = client.get_hosted_configuration_version(ApplicationId=events['application'],\n                    ConfigurationProfileId=events['profile'], VersionNumber=version)\n        stream = candidate.get('Content')\n        if stream is None:\n            invalid()\n        try:\n            raw = stream.read(1025)\n        finally:\n            stream.close()\n        if candidate.get('ApplicationId') != events['application'] or candidate.get('ConfigurationProfileId') != events['profile']:\n            invalid()\n        if type(candidate.get('VersionNumber')) is not int or candidate['VersionNumber'] != version or candidate.get('ContentType') != 'application/json':\n            invalid()\n        digest = validate_content(raw)\n        if digest != events['sha256']:\n            invalid()\n        if events['phase'] == 'inspect':\n            return {'version': version, 'sha256': digest, 'money_writes_enabled': False}\n        response = client.start_deployment(ApplicationId=events['application'], EnvironmentId=events['environment'],\n                    DeploymentStrategyId=events['strategy'], ConfigurationProfileId=events['profile'],\n                    ConfigurationVersion=str(version), Description='Furaia reviewed false-only staging configuration')\n        number = response.get('DeploymentNumber')\n        if type(number) is not int or number < 1:\n            invalid()\n        # Submission is not successful completion; operator must inspect GetDeployment.\n        return {'deployment_number': number, 'status': 'submitted', 'sha256': digest, 'version': version}\n    except Exception:\n        invalid()\n\n\ndef handler(events, context):\n    return run(events)\n"
+              },
+              "outputs": [
+                {
+                  "Name": "Digest",
+                  "Selector": "$.Payload.sha256",
+                  "Type": "String"
+                }
+              ]
+            },
+            {
+              "name": "independentApproval",
+              "action": "aws:approve",
+              "timeoutSeconds": 900,
+              "maxAttempts": 1,
+              "onFailure": "Abort",
+              "inputs": {
+                "Approvers": [
+                  {
+                    "Fn::GetAtt": [
+                      "CheckerRole",
+                      "Arn"
+                    ]
+                  }
+                ],
+                "MinRequiredApprovals": 1,
+                "Message": {
+                  "Fn::Sub": "Review false-only AppConfig ${AppConfigApplicationId}/${AppConfigEnvironmentId}/${AppConfigProfileId}, version {{ ConfigurationVersion }}, SHA-256 {{ inspectCandidate.Digest }}, change {{ ChangeId }}. Reject mismatches."
+                }
+              }
+            },
+            {
+              "name": "submitDeployment",
+              "action": "aws:executeScript",
+              "timeoutSeconds": 30,
+              "maxAttempts": 1,
+              "onFailure": "Abort",
+              "inputs": {
+                "Runtime": "python3.12",
+                "Handler": "handler",
+                "InputPayload": {
+                  "enabled": {
+                    "Fn::If": [
+                      "Enabled",
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "phase": "deploy",
+                  "application": {
+                    "Ref": "AppConfigApplicationId"
+                  },
+                  "environment": {
+                    "Ref": "AppConfigEnvironmentId"
+                  },
+                  "profile": {
+                    "Ref": "AppConfigProfileId"
+                  },
+                  "strategy": {
+                    "Ref": "Strategy"
+                  },
+                  "version": "{{ ConfigurationVersion }}",
+                  "sha256": "{{ CandidateSha256 }}",
+                  "approval": "{{ independentApproval.ApprovalStatus }}",
+                  "executionId": "{{ automation:EXECUTION_ID }}",
+                  "documentName": {
+                    "Fn::Sub": "furaia-flag-approve-false-${AWS::AccountId}-${AWS::Region}"
+                  },
+                  "documentVersion": {
+                    "Ref": "ReviewedDocumentVersion"
+                  }
+                },
+                "Script": "\"\"\"Embedded SSM Automation code. No invocation, client or AWS call at import time.\"\"\"\nfrom datetime import datetime, timezone\nimport hashlib\nimport json\nimport re\n\nFLAG = 'furaia.money_writes_enabled'\n\n\ndef invalid():\n    raise ValueError('AppConfig approval failed closed. Inspect execution and deployment state before any retry.') from None\n\n\ndef unique_object(pairs):\n    result = {}\n    for key, value in pairs:\n        if key in result:\n            invalid()\n        result[key] = value\n    return result\n\n\ndef validate_content(raw):\n    if not isinstance(raw, bytes) or not 1 <= len(raw) <= 1024:\n        invalid()\n    try:\n        value = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_object)\n    except (ValueError, UnicodeError):\n        invalid()\n    # Initial staging approval only. Enabling writes requires a separate reviewed batch.\n    if not isinstance(value, dict) or set(value) != {FLAG} or value[FLAG] is not False:\n        invalid()\n    return hashlib.sha256(raw).hexdigest()\n\n\ndef sdk_client(service):\n    import boto3\n    from botocore.config import Config\n    if service not in ('appconfig', 'ssm'):\n        invalid()\n    return boto3.client(service, region_name='af-south-1',\n                        endpoint_url='https://' + service + '.af-south-1.amazonaws.com',\n                        config=Config(connect_timeout=2, read_timeout=5,\n                                      retries={'total_max_attempts': 1, 'mode': 'standard'}, proxies={}))\n\n\ndef run(events, factory=sdk_client):\n    try:\n        required = {'enabled', 'phase', 'application', 'environment', 'profile', 'strategy', 'version', 'sha256', 'approval', 'executionId', 'documentName', 'documentVersion'}\n        if not isinstance(events, dict) or set(events) != required or events['enabled'] != 'true':\n            invalid()\n        if events['phase'] not in ('inspect', 'deploy') or (events['phase'] == 'deploy' and events['approval'] != 'Approved'):\n            invalid()\n        for field in ('application', 'environment', 'profile', 'strategy'):\n            if not isinstance(events[field], str) or re.fullmatch(r'[a-z0-9]{4,7}', events[field]) is None:\n                invalid()\n        if not isinstance(events['version'], str) or re.fullmatch(r'[1-9][0-9]{0,8}', events['version']) is None:\n            invalid()\n        if not isinstance(events['sha256'], str) or re.fullmatch(r'[a-f0-9]{64}', events['sha256']) is None:\n            invalid()\n        if not isinstance(events['executionId'], str) or re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', events['executionId']) is None:\n            invalid()\n        if not isinstance(events['documentName'], str) or re.fullmatch(r'furaia-flag-approve-false-[0-9]{12}-af-south-1', events['documentName']) is None:\n            invalid()\n        if not isinstance(events['documentVersion'], str) or re.fullmatch(r'[1-9][0-9]{0,5}', events['documentVersion']) is None:\n            invalid()\n        ssm = factory('ssm')\n        execution = ssm.get_automation_execution(AutomationExecutionId=events['executionId']).get('AutomationExecution', {})\n        if execution.get('Mode') != 'Auto' or execution.get('AutomationExecutionId') != events['executionId'] or execution.get('DocumentName') != events['documentName'] or execution.get('DocumentVersion') != events['documentVersion']:\n            invalid()\n        if any(execution.get(key) for key in ['ParentAutomationExecutionId', 'TargetLocations', 'TargetLocationsURL', 'TargetMaps', 'TargetParameterName', 'Targets']):\n            invalid()\n        steps = execution.get('StepExecutions', [])\n        if not isinstance(steps, list) or execution.get('StepExecutionsTruncated') or any(not isinstance(step, dict) or step.get('OverriddenParameters') for step in steps):\n            invalid()\n        if events['phase'] == 'deploy':\n            approvals = [step for step in steps if step.get('StepName') == 'independentApproval']\n            if len(approvals) != 1 or approvals[0].get('StepStatus') != 'Success':\n                invalid()\n            ended = approvals[0].get('ExecutionEndTime')\n            if not isinstance(ended, datetime) or ended.tzinfo is None or not 0 <= datetime.now(timezone.utc).timestamp() - ended.timestamp() <= 60:\n                invalid()\n        if events['phase'] == 'inspect':\n            ssm.add_tags_to_resource(ResourceType='Automation', ResourceId=events['executionId'],\n                Tags=[{'Key': 'FuraiaAppConfigApproval', 'Value': 'false-v1'}])\n        client = factory('appconfig')\n        version = int(events['version'])\n        candidate = client.get_hosted_configuration_version(ApplicationId=events['application'],\n                    ConfigurationProfileId=events['profile'], VersionNumber=version)\n        stream = candidate.get('Content')\n        if stream is None:\n            invalid()\n        try:\n            raw = stream.read(1025)\n        finally:\n            stream.close()\n        if candidate.get('ApplicationId') != events['application'] or candidate.get('ConfigurationProfileId') != events['profile']:\n            invalid()\n        if type(candidate.get('VersionNumber')) is not int or candidate['VersionNumber'] != version or candidate.get('ContentType') != 'application/json':\n            invalid()\n        digest = validate_content(raw)\n        if digest != events['sha256']:\n            invalid()\n        if events['phase'] == 'inspect':\n            return {'version': version, 'sha256': digest, 'money_writes_enabled': False}\n        response = client.start_deployment(ApplicationId=events['application'], EnvironmentId=events['environment'],\n                    DeploymentStrategyId=events['strategy'], ConfigurationProfileId=events['profile'],\n                    ConfigurationVersion=str(version), Description='Furaia reviewed false-only staging configuration')\n        number = response.get('DeploymentNumber')\n        if type(number) is not int or number < 1:\n            invalid()\n        # Submission is not successful completion; operator must inspect GetDeployment.\n        return {'deployment_number': number, 'status': 'submitted', 'sha256': digest, 'version': version}\n    except Exception:\n        invalid()\n\n\ndef handler(events, context):\n    return run(events)\n"
+              },
+              "isEnd": true,
+              "outputs": [
+                {
+                  "Name": "DeploymentNumber",
+                  "Selector": "$.Payload.deployment_number",
+                  "Type": "Integer"
+                },
+                {
+                  "Name": "Status",
+                  "Selector": "$.Payload.status",
+                  "Type": "String"
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            "submitDeployment.DeploymentNumber",
+            "submitDeployment.Status"
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "AuthorRole": {
+      "Value": {
+        "Fn::GetAtt": [
+          "AuthorRole",
+          "Arn"
+        ]
+      }
+    },
+    "CheckerRole": {
+      "Value": {
+        "Fn::GetAtt": [
+          "CheckerRole",
+          "Arn"
+        ]
+      }
+    },
+    "ExecutionRole": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ExecutionRole",
+          "Arn"
+        ]
+      }
+    },
+    "AuthorAccess": {
+      "Value": {
+        "Ref": "AuthorAccess"
+      }
+    },
+    "CheckerAccess": {
+      "Value": {
+        "Ref": "CheckerAccess"
+      }
+    },
+    "ApprovalDocument": {
+      "Value": {
+        "Ref": "ApprovalDocument"
+      }
+    },
+    "ReviewedDocumentVersion": {
+      "Value": {
+        "Ref": "ReviewedDocumentVersion"
+      }
+    },
+    "ExecutionEnabled": {
+      "Value": {
+        "Ref": "ExecutionEnabled"
+      }
+    }
+  }
+}
