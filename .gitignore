@@ -17,3 +17,7 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+/tests/ReviewerBrowser/node_modules/
+/tests/ReviewerBrowser/test-results/
+/tests/ReviewerBrowser/playwright-report/

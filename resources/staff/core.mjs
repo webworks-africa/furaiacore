@@ -55,7 +55,8 @@ export class ReviewerSession {
   constructor(config, { storage, fetcher = fetch, now = () => Date.now(), origin } = {}) {
     this.config = validateConfig(config, origin);
     this.storage = storage;
-    this.fetcher = fetcher;
+    // Call as a standalone function: native Window.fetch rejects a ReviewerSession receiver.
+    this.fetcher = (url, options) => fetcher(url, options);
     this.now = now;
   }
   clear() {

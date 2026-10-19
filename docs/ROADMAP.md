@@ -757,7 +757,7 @@ HTTP 41 / 314, full suite 595 / 3,770 with no skips, Pint, PHPStan, all
 checks. The user confirmed both CI jobs green/progression on 2026-10-06.
 Actual certificate/tunnel/DNS/IAM/browser staging evidence remains pending.
 
-### C4.2b5c private reviewer PKCE client — prepared; acceptance pending
+### C4.2b5c private reviewer PKCE client — locally and CI verified
 
 ADR-036 introduces a dependency-free backend-served client with S256/state/nonce,
 in-memory tokens, bounded token/config calls, serialized rotating refresh, original
@@ -786,3 +786,35 @@ The complete-suite attempt cannot satisfy acceptance in this workspace: 610 case
 50 real Redis skips. Docker is unavailable. New runtime-role tests remain required,
 with no skipped integrations accepted. Complete Windows checks and both CI jobs
 are pending, followed by separately authorized real browser/AWS staging evidence.
+
+C4.2b5c user local acceptance passed after the time-fixture repair: full suite
+610 / 3,971 without skips, PHPStan, all 106 offline contracts/template variants,
+audit and both image checks. The complete fail-fast verifier reached success.
+The user authorized progression after the commit/push/two-job CI checkpoint on
+2026-10-19; no commit hash was supplied here. Actual staging remains pending.
+
+### C4.2b5d reviewer browser acceptance — prepared; acceptance pending
+
+ADR-037 adds a locked, test-only Chromium suite using actual controller page/asset
+responses and fake Cognito/identity boundaries, with unexpected requests aborted.
+Browser execution exposed the native fetch receiver defect; Node fetch had not
+revealed it. The production fix invokes the transport standalone and also restores
+retry after callback failure, contains storage cleanup errors, clears memory and
+resets restored-page UI. No auth check, IAM/network resource, default flag or
+workload count is enabled. CI requires browser installation, npm audit and executed
+zero-skip browser tests alongside existing mandatory real Redis/no-skip/image checks.
+
+Complete user local/CI acceptance remains required. Actual TLS/Cognito/MFA/CORS,
+revocation and private staging drills are not established by intercepted browser
+requests. AppConfig two-person deployment approval, C3.1/C3.2 operations, enforced
+limiter/monitoring and live-money gates remain pending.
+
+C4.2b5d preparation evidence: 18 real Chromium tests and 43 Node tests passed;
+116 focused PHP tests / 556 assertions, Pint and PHPStan passed. All 106 offline
+infrastructure tests, 12 template variants and CA hash passed. npm audit reported
+zero vulnerabilities for the pinned browser tooling. The full PHP suite attempt
+remains blocked here: 610 cases, 332 DB errors (no PostgreSQL test service and no
+SQLite fallback driver) and 50 real-Redis skips. Docker is unavailable. Fresh
+Composer audit could not complete because Packagist's proxy connection timed out;
+that is not a successful audit. No dependencies were upgraded to bypass it.
+Complete user local no-skip/image/audit acceptance and both CI jobs are required.

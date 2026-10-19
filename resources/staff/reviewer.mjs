@@ -7,7 +7,9 @@ const initialUrl = location.href;
 // Remove code/state/error query before async requests by this module. Response referrer policy also excludes it.
 history.replaceState(null, '', location.pathname);
 let session;
-const denied = () => { status.textContent = 'Session unavailable. Sign in again.'; check.disabled = true; logout.disabled = true; };
+const discardPending = () => { try { sessionStorage.removeItem(PENDING_KEY); } catch { /* Storage policy can deny access; no HTTP fallback. */ } };
+const clearSession = () => { try { session?.clear(); } catch { /* Memory clears before a storage-removal failure. */ } };
+const denied = () => { login.disabled = !session; status.textContent = 'Session unavailable. Sign in again.'; check.disabled = true; logout.disabled = true; };
 try {
   if (location.protocol !== 'https:' || location.port !== '') throw new Error('Secure origin required');
   const config = await loadConfiguration();
@@ -22,7 +24,7 @@ try {
     status.textContent = location.pathname === '/staff/signed-out' ? 'Signed out locally. Remote sign-out must be verified separately.' : 'Sign in to verify your staff identity.';
   }
   login.disabled = false;
-} catch { sessionStorage.removeItem(PENDING_KEY); denied(); }
+} catch { discardPending(); denied(); }
 login.addEventListener('click', async () => {
   login.disabled = true;
   try { location.assign(await session.login()); } catch { denied(); login.disabled = false; }
@@ -40,5 +42,8 @@ logout.addEventListener('click', async () => {
 });
 window.addEventListener('pagehide', () => {
   // Preserve only an active pending login across the intentional managed-login navigation.
-  if (session && !sessionStorage.getItem(PENDING_KEY)) session.clear();
+  try { if (session && !sessionStorage.getItem(PENDING_KEY)) session.clear(); } catch { clearSession(); }
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted) { clearSession(); denied(); }
 });

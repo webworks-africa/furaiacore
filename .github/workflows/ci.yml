@@ -81,6 +81,18 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Install locked reviewer browser test dependencies
+        run: npm ci --prefix tests/ReviewerBrowser --ignore-scripts --no-fund
+
+      - name: Audit reviewer browser dependencies
+        run: npm audit --prefix tests/ReviewerBrowser --audit-level=low
+
+      - name: Install Chromium for mandatory reviewer browser checks
+        run: node tests/ReviewerBrowser/node_modules/@playwright/test/cli.js install --with-deps chromium
+
+      - name: Reviewer browser checks
+        run: node tests/ReviewerBrowser/node_modules/@playwright/test/cli.js test --config tests/ReviewerBrowser/playwright.config.mjs
+
       - name: Copy .env
         run: cp .env.example .env
 

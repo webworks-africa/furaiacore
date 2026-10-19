@@ -201,3 +201,14 @@ test('authorization codes stay opaque and form encoding preserves printable prov
   await h.session.callback(callback.href);
   assert.equal(new URLSearchParams(h.calls[0].options.body).get('code'), code);
 });
+
+test('injected fetch is called without the session as its receiver, like native browser fetch requires', async () => {
+  const items = new Map(); const storage = { getItem: k => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) };
+  let calls = 0;
+  const session = new ReviewerSession(config, { storage, origin: config.origin, fetcher: function () {
+    assert.equal(this, undefined); calls++; return Promise.resolve(json({}, 400));
+  } });
+  const authorize = new URL(await session.login());
+  await assert.rejects(session.callback(config.origin + '/staff/callback?code=code&state=' + authorize.searchParams.get('state')), error);
+  assert.equal(calls, 1);
+});

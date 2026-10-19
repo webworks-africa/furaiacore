@@ -1,6 +1,6 @@
 # ADR-036: Private staging reviewer PKCE client
 
-Status: prepared; complete local/CI acceptance and actual staging evidence pending.
+Status: local checks passed; user authorized progression after CI checkpoint. Actual staging pending.
 Date: 2026-10-06. Follows ADR-034 and ADR-035. No deployment authorization.
 
 ## Context
@@ -126,3 +126,10 @@ operational C4.2, C3.1/C3.2 or live-money completion is claimed.
 - https://docs.aws.amazon.com/cognito/latest/developerguide/refresh-token-rotation.html
 - https://docs.aws.amazon.com/cognito/latest/developerguide/revocation-endpoint.html
 - https://openid.net/specs/openid-connect-core-1_0.html (3.1.3.7, 12.2)
+
+## Follow-up: actual browser acceptance
+
+ADR-037 adds mandatory Chromium coverage and repairs browser-native fetch binding,
+callback retry and storage/navigation handling. The earlier PHP/Node mocks did not
+establish native browser behavior. No staging activation or AWS evidence follows
+from those checks; the original operational requirements still apply.

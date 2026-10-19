@@ -13,3 +13,7 @@ bootstrap/cache/*.php
 infrastructure/container/*.download
 **/__pycache__
 infrastructure/generated
+
+**/node_modules
+**/test-results
+**/playwright-report

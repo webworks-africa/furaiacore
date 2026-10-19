@@ -618,3 +618,16 @@ Run `infrastructure/tests/verify_reviewer_client.ps1` for complete Windows accep
 See [ADR-036](docs/adr/ADR-036-reviewer-pkce-client.md) and the
 [reviewer client runbook](docs/runbooks/reviewer-client.md) for reviewed inputs,
 canonical redirect compatibility and the still-pending real browser/AWS evidence.
+
+### Reviewer browser acceptance (C4.2b5d)
+
+Chromium now executes the shipped reviewer page, native fetch, CSP, storage and
+login/refresh/logout lifecycle against automated test doubles. Test-only tooling
+is isolated under tests/ReviewerBrowser; production assets stay dependency-free.
+CI requires these checks and npm audit, with zero skips/retries and existing real
+Redis/full-suite/image checks intact. The batch repairs fetch binding and retry/
+restore handling; authentication and workloads stay disabled. Run
+`infrastructure/tests/verify_reviewer_browser.ps1` for complete local acceptance.
+See [ADR-037](docs/adr/ADR-037-reviewer-browser-acceptance.md) and the
+[browser acceptance runbook](docs/runbooks/reviewer-browser-acceptance.md).
+These browser doubles do not establish actual AWS/TLS/Cognito staging evidence.
