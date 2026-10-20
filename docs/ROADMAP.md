@@ -874,3 +874,85 @@ validator change or skipped check. Pint, PHPStan and fresh Composer audit passed
 The full PHP attempt here remains blocked: 610 cases, 332 database errors and
 50 real-Redis skips; Docker is unavailable. User local no-skip/container acceptance
 and both CI jobs are still required for this batch. No AWS calls were made.
+
+The preflight/evidence batch passed user local acceptance (PHP 610 / 3,971,
+140 infrastructure contracts and complete verifier) and both CI jobs, confirmed
+by the user. Staging remains unprovisioned.
+
+### First AWS setup checklist and cost approval — prepared; review pending
+
+User confirmed every real account/access/domain/certificate/author-checker/budget
+input is not set up. Ordered owner-versus-repository checklist and current public
+af-south-1 catalog excerpts now support budget review. Disabled foundation is
+estimated US$320-380/month; active low-traffic staging US$450-600/month. Proposed
+US$750/month pre-tax envelope is not approved or a spending cap. No accounts,
+resources, identities, DNS records, certificates or notifications were created.
+Next dependency is owner budget/organization/domain/identity decisions, followed
+by separately authorized setup and actual staging proof. No operational/live-money
+completion is claimed.
+
+Setup/cost preparation validation: eight captured regional rate records, estimate
+arithmetic and template quantity checks passed. All 140 infrastructure contracts,
+template variants and CA hash passed; Pint and PHPStan passed. The full PHP attempt
+remains blocked here (610 cases, 332 DB errors and 50 real-Redis skips); Docker is
+unavailable. No application/infrastructure behavior or dependency files changed.
+Complete local/CI acceptance remains separate from owner budget and setup approval.
+
+## Business Finance and backend completion — AWS deferred (2026-10-20)
+
+User requested business-account-holder contacts/quotations/invoices/payment links
+alongside remaining backend completion. Actual AWS account, identity, domain,
+certificate and budget setup remain not set up/deferred; no deployment or send is
+authorized. Staff HTTP business APIs, production customer authentication, enforced
+limiting, reconciliation scheduling, monitoring/recovery and dashboard workflow
+mapping are still outstanding workstreams; AWS is not the only missing backend work.
+
+### BF1 — foundation prepared; local/CI acceptance pending
+
+ADR-039 and docs/business-finance/implementation-plan.md inventory reusable contracts
+and missing capabilities, data/state machines, authorization, exact arithmetic and
+BF1-BF8 acceptance. BF1 adds operator-provisioned business/membership/account-approval
+registry, settings, archive-only contacts and exact nonmonetary preview. Services
+enforce current tenant/business/customer/grants and approved owner-account scope.
+Lock-only functions preserve runtime boundary grants; ledger permissions unchanged.
+Mutations use existing transactional idempotency/audit and optimistic versions.
+Seven OpenAPI operations, offline official schema/route validation and actual HTTP
+response contract checks are mandatory in CI; all-push/two-job and real Redis checks
+remain. Two real PostgreSQL sessions exercise revocation and locked-claim behavior.
+
+BF2 quotes/revisions/numbering/acceptance; BF3 immutable invoices/PDF/share and
+idempotent quote conversion; BF4 enforced public limits/hash-only links/fake checkout;
+BF5 confirmed-event allocation/partial/excess/receipts/reversals; BF6 credits/refunds
+and privileged staff HTTP controls; BF7 reminders/currency-separated receivables/ops
+visibility; BF8 full contracts/dashboard guide/concurrency-security acceptance.
+Conversion implementation waits for BF3 instead of shipping a broken BF2 dependency.
+Real provider/KYC/e-invoicing certification and staging/operational completion remain
+separate, unverified milestones. No invoice, link, payment, receipt or report endpoint
+is advertised as implemented in BF1.
+
+BF1 preparation evidence (not local acceptance): exact calculator 23 tests / 27
+assertions passed; Pint, PHPStan, official OpenAPI/component schemas and all seven
+Laravel route mappings passed. All 140 existing infrastructure contracts/variants
+and CA hash passed. Composer locked audit reported no advisories. Focused attempt
+was 39 cases with 16 PostgreSQL-dependent errors; full mandatory attempt was 649
+cases with 348 database errors and 50 real-Redis skips in this environment. Docker
+is unavailable. PostgreSQL package installation was blocked by environment privilege
+restrictions. No integration skip or SQLite substitute was introduced; runtime-role,
+actual HTTP response and two-session concurrency tests must pass on the user's
+existing PostgreSQL/Redis setup and both CI jobs before BF2. No invoices, provider
+notifications, AWS resources or money effects were created.
+
+BF1 first user focused run: 39 tests / 152 assertions, one failure in archive
+response serialization. The reused Query Builder retained first()'s limit; Laravel's
+PostgreSQL limited-update compiler changed its select to ctid, so the following
+read lacked id. Isolate lock reads with cloned builders for both contacts/settings;
+add complete edit/archive/version/replay regression without weakening the original
+test. User rerun and full/CI acceptance remain pending; no migration/grant change.
+
+BF1 rerun after contact fix was blocked before feature execution: standalone
+PostgreSQL functions survive migrate:fresh's table reset. Change both BF1 functions
+to CREATE OR REPLACE (same signature/return type, fixed search_path and PUBLIC
+revocation retained), matching existing gateway migrations. Add an actual repeated
+fresh-migration regression with no manual function cleanup. Both fixes require
+user focused/full rerun; neither the migration-blocked run nor prior unit checks
+constitute successful integration acceptance.

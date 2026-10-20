@@ -653,3 +653,24 @@ digests without printing values. Exit 0 never authorizes deployment or verifies 
 state; every operational evidence requirement stays pending. Run the complete local
 acceptance with infrastructure/tests/verify_staging_preflight.ps1, then require both
 CI jobs. No AWS resources, uploads or notifications are created by these checks.
+
+### First AWS setup and budget approval
+
+All actual account/access/domain/certificate/author-checker/budget inputs remain
+not set up. See docs/runbooks/staging-setup-checklist.md for ordered owner actions
+versus repository preparation, and staging-cost-estimate.md for the dated Cape Town
+regional estimate. Nothing is deployed. Budget and each AWS setup/deployment action
+require separate approval; complete local/CI checks are not operational evidence.
+
+### Business Finance BF1 (sandbox; acceptance pending)
+
+Business account-holder settings, contacts/archive and exact calculation preview
+are separate from bank ledger posting. See docs/business-finance/implementation-plan.md,
+bf1-local-guide.md and docs/openapi/business-finance-bf1.json. Existing customer
+identity plus operator-provisioned ACTIVE business membership/current explicit
+grants are required; there is no customer self-grant or automatic business creation.
+Receiving accounts must be approved/current/owned in exact tenant/legal entity scope.
+Use infrastructure/tests/verify_business_finance_bf1.ps1 for complete local no-skip
+acceptance, then commit/push the BF1 manifest only and require both CI jobs.
+AWS setup is deferred. BF2-BF8, public limiter/checkout, provider and actual staging
+verification, unrelated staff HTTP APIs and live-money readiness remain pending.

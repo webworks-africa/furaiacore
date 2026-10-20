@@ -80,3 +80,12 @@ GRANT EXECUTE ON FUNCTION public.resolve_customer_hold(uuid, text) TO furaia_app
 -- External staff subject bindings are provisioned only by a reviewed operator.
 REVOKE ALL ON staff_external_identities FROM furaia_app;
 GRANT SELECT ON staff_external_identities TO furaia_app;
+
+-- Business Finance: provisioning/grants/account approval are operator-only.
+REVOKE ALL ON bf_businesses, bf_memberships, bf_receiving_accounts, bf_settings, bf_contacts FROM furaia_app;
+GRANT SELECT ON bf_businesses, bf_memberships, bf_receiving_accounts, bf_settings, bf_contacts TO furaia_app;
+GRANT INSERT ON bf_settings, bf_contacts TO furaia_app;
+GRANT UPDATE (receiving_account_id, content, version) ON bf_settings TO furaia_app;
+GRANT UPDATE (content, version, archived_at) ON bf_contacts TO furaia_app;
+GRANT EXECUTE ON FUNCTION public.bf_lock_business(uuid, uuid, uuid, text) TO furaia_app;
+GRANT EXECUTE ON FUNCTION public.bf_lock_receiving_account(uuid, uuid, uuid) TO furaia_app;

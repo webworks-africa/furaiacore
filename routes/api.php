@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\V1\AccountController;
+use App\Http\Controllers\V1\BusinessFinanceController;
 use App\Http\Controllers\V1\CollectionController;
 use App\Http\Controllers\V1\CustomerController;
 use App\Http\Controllers\V1\InternalTransferController;
@@ -36,4 +37,16 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/operations', [OperationController::class, 'index']);
         Route::get('/operations/{id}', [OperationController::class, 'show']);
     });
+});
+
+// Business Finance remains a sandbox account-holder surface; no public checkout or staff bypass.
+Route::prefix('v1/businesses/{business}/finance')->middleware('sandbox.auth')->group(function (): void {
+    $controller = BusinessFinanceController::class;
+    Route::get('/settings', $controller)->defaults('finance_action', 'settings.read');
+    Route::patch('/settings', $controller)->defaults('finance_action', 'settings');
+    Route::get('/contacts', $controller)->defaults('finance_action', 'contacts.read');
+    Route::post('/contacts', $controller)->defaults('finance_action', 'contact.create');
+    Route::patch('/contacts/{contact}', $controller)->defaults('finance_action', 'contact.update');
+    Route::post('/contacts/{contact}/archive', $controller)->defaults('finance_action', 'contact.archive');
+    Route::post('/calculations', $controller)->defaults('finance_action', 'preview');
 });
