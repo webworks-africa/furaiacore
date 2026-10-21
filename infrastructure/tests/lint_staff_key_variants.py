@@ -7,6 +7,10 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+PER_VARIANT_TIMEOUT_SECONDS = 120
+# Eight foundation combinations plus four workload combinations, each bounded.
+VARIANT_COUNT = 12
+RUNNER_TIMEOUT_SECONDS = VARIANT_COUNT * PER_VARIANT_TIMEOUT_SECONDS + 60
 
 
 def main():
@@ -36,11 +40,14 @@ def main():
         inputs[name] = 'sg-00000001'
     for name in ['AppDbSecret', 'MigratorSecret', 'RedisSecret', 'AppKeySecret', 'FakeRailSecret', 'DbAdminSecretArn']:
         inputs[name] = arn + 'secretsmanager:' + region + ':' + account + ':secret:validation-' + name + '-123456'
+    completed = 0
     with tempfile.TemporaryDirectory(prefix='furaia-lint-only-') as directory:
         for filename in ['staging-foundation.json', 'staging-workloads.json']:
             template_path = ROOT / 'infrastructure/cloudformation' / filename
             template = json.loads(template_path.read_text())
             for enabled, session_enabled, https_enabled in itertools.product([False, True], [False, True], [False, True] if filename == 'staging-foundation.json' else [False]):
+                completed += 1
+                print(f'Lint variant {completed}/{VARIANT_COUNT}: {filename}; keys={enabled}, session={session_enabled}, HTTPS={https_enabled}', flush=True)
                 values = []
                 for name, definition in template['Parameters'].items():
                     if name == 'ReviewerHttpsEnabled':
@@ -67,7 +74,9 @@ def main():
                 # Positional template avoids cfn-lint's -t/parameter-files mutually exclusive CLI group.
                 subprocess.run([sys.executable, '-c', 'from cfnlint.runner import main; main()',
                                 '-r', region, '--parameter-files', str(parameters), '--', str(template_path)],
-                               cwd=ROOT, check=True, timeout=120)
+                               cwd=ROOT, check=True, timeout=PER_VARIANT_TIMEOUT_SECONDS)
+    if completed != VARIANT_COUNT:
+        raise RuntimeError('Variant inventory changed; update the bounded runner budget.')
     print('All key-sharing/session-invocation/private-HTTPS combinations lint passed with synthetic inputs. No AWS calls or deployment files created.')
 
 

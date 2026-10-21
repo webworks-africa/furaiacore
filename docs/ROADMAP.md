@@ -907,7 +907,7 @@ authorized. Staff HTTP business APIs, production customer authentication, enforc
 limiting, reconciliation scheduling, monitoring/recovery and dashboard workflow
 mapping are still outstanding workstreams; AWS is not the only missing backend work.
 
-### BF1 — foundation prepared; local/CI acceptance pending
+### BF1 — foundation accepted locally and in CI (2026-10-20)
 
 ADR-039 and docs/business-finance/implementation-plan.md inventory reusable contracts
 and missing capabilities, data/state machines, authorization, exact arithmetic and
@@ -956,3 +956,46 @@ revocation retained), matching existing gateway migrations. Add an actual repeat
 fresh-migration regression with no manual function cleanup. Both fixes require
 user focused/full rerun; neither the migration-blocked run nor prior unit checks
 constitute successful integration acceptance.
+
+### BF1 acceptance and BF2a private quotations
+
+2026-10-20: user confirmed BF1 complete local acceptance (41 focused tests/188
+assertions; full651/4159; Pint, PHPStan, OpenAPI, browser,140 infrastructure tests,
+container checks and dependency audit) and both CI jobs green after the two fixes.
+BF1 is local/CI complete; no provider/staging/live-money claim.
+
+BF2 is split to keep each related batch runnable and reviewable:
+- BF2a: private drafts, atomic first-issue numbering, immutable issued revision
+  snapshots, explicit draft revisions and terminal cancellation. Eight private
+  operations; no notifications, recipient routes or monetary effects.
+- BF2b: secure recipient viewing/sharing and exact-revision acceptance/rejection,
+  hashed capabilities, enforced public limits (amend ADR-004), expiry/replacement/
+  cancellation races and delivery workflow. Not implemented in BF2a.
+- BF3 retains accepted-revision conversion with invoices and source uniqueness.
+
+ADR-040 describes schema, privileges, calculations and acceptance. BF2a adds real
+runtime-role and two-session bounded contention tests, migration-reset regression,
+actual HTTP response validation and combined BF1/BF2a official OpenAPI/route checks.
+Focused mandatory finance tests added to CI; all-branch push triggers and real
+Redis remain mandatory. Prepared implementation awaits user local and both CI
+results; execution evidence is recorded in the delivered batch notes. No provider,
+AWS staging, public checkout, production customer identity or live-money readiness
+is established by this batch. AWS deployment remains deferred.
+
+BF2a author preparation executed Pint/PHPStan,23 calculator tests,15-operation
+OpenAPI inventory,140 infrastructure tests,43 Node tests and Composer audit: pass.
+PostgreSQL/Redis integration and full-suite acceptance blocked by unavailable local
+services; Chromium/Docker checks also need the user environment. Exact attempted
+results are in docs/business-finance/bf2a-verification.md. No integration green
+claim is made. Await the complete verifier and both CI jobs before advancing.
+
+BF2a user acceptance reached infrastructure variant lint but its parent process
+expired at120 seconds. The child runs12 individual lint invocations, each already
+bounded at120 seconds. Fix the parent budget to12*120+60 (1500 seconds), retain
+all12 checks and each individual timeout, and print progress before each variant.
+Two offline orchestration regressions verify total budget coverage and that a
+child lint failure/timeout still aborts with failure. Full BF2a local acceptance
+and both CI results remain pending; the timeout log alone is not a full pass.
+The corrected validator was then executed successfully in preparation: all12
+real lint variants,142 infrastructure tests and CA hash passed. Windows complete
+BF2a acceptance and both CI jobs still await user evidence.

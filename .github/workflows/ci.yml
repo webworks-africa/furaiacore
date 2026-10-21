@@ -120,6 +120,9 @@ jobs:
       - name: Apply runtime grants
         run: php artisan furaia:apply-grants
 
+      - name: Business Finance focused mandatory PostgreSQL checks
+        run: php vendor/bin/phpunit --fail-on-skipped tests/Unit/BusinessFinance tests/Feature/BusinessFinance
+
       - name: Pint
         run: ./vendor/bin/pint --test
 

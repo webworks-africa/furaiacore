@@ -113,7 +113,8 @@ accepts explicit line rates; later issuance must snapshot configured rule select
 | Batch | Scope | Acceptance |
 | --- | --- | --- |
 | BF1 | Boundary/settings/contacts/exact calculator + API contracts | Cross tenant/business/grant/account denials; archive and current revocation; runtime role allows content but denies scope/membership/ledger writes; exact rounding/overflow; idempotency replay/conflict/rollback; gate-off nonmoney access; no journals |
-| BF2 | Quotes/revisions/numbering/secure acceptance | Frozen content, accepted exact revision, expiry/accept race, monotonic concurrent numbering; conversion contract only |
+| BF2a | Private quotes/revisions/numbering/cancellation | Frozen snapshots, scoped current authority, exact expiry, bounded two-session numbering/issue contention, no money |
+| BF2b | Secure recipient sharing/acceptance and public limits | Exact accepted revision, hashed capabilities, expiry/accept/replacement/cancel race, enforced limits and delivery dedup; conversion contract only |
 | BF3 | Immutable invoices/PDF/share + quote conversion | Concurrent issue/conversion unique; frozen output; accepted-source reference; notification retries no reissue; no money posting |
 | BF4 | Enforced public limiter/token/redaction + fake initiation | Invalid/revoked/expired link; amount/eligibility authoritative; request bounds; FINAL replay/gate-off denied key unused; public/private separation; no callback spoofing |
 | BF5 | Confirmed allocation/receipts/partial/excess/reversals | Separate DB sessions concurrent limits; duplicate/reordered/forged callback; UNKNOWN no paid/receipt; rollback and runtime grants; no duplicate ledger post |
@@ -138,3 +139,7 @@ weaken existing tests or replace real Redis. No sends, providers, AWS activation
 live money. Code preparation, user local acceptance, CI acceptance, real provider
 integration and staging proof are separate ROADMAP statuses. BF1 does not complete
 unrelated staff APIs, production customer auth or operational hardening.
+
+BF1 local/CI acceptance confirmed by user 2026-10-20 (full651/4159). BF2a is the
+next prepared batch; see ADR-040 and bf2a-local-guide.md. Acceptance results must
+be recorded separately from implementation; BF2b and BF3-BF8 remain pending.

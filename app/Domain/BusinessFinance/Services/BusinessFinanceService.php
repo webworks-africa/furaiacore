@@ -28,6 +28,21 @@ final class BusinessFinanceService
         private readonly FinanceCalculator $calculator,
     ) {}
 
+    /**
+     * Run a related nonmonetary finance service within the same current-scope locks.
+     *
+     * @param  callable(): array<string, mixed>  $work
+     * @return array<string, mixed>
+     */
+    public function authorized(SandboxPrincipal $principal, string $business, string $permission, callable $work): array
+    {
+        return $this->transaction(function () use ($principal, $business, $permission, $work): array {
+            $this->authorize($principal, strtolower($business), $permission);
+
+            return $work();
+        });
+    }
+
     /** @return array<string, mixed> */
     public function settings(SandboxPrincipal $principal, string $business): array
     {

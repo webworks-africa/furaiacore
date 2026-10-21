@@ -674,3 +674,15 @@ Use infrastructure/tests/verify_business_finance_bf1.ps1 for complete local no-s
 acceptance, then commit/push the BF1 manifest only and require both CI jobs.
 AWS setup is deferred. BF2-BF8, public limiter/checkout, provider and actual staging
 verification, unrelated staff HTTP APIs and live-money readiness remain pending.
+
+### Private quotations (BF2a)
+
+Business Finance now prepares private quotation drafts, issue-time immutable
+snapshots, per-business numbering, versioned revisions and cancellation. Uses
+current BF1 memberships plus documents.draft/documents.issue; no money movement
+or public recipient routes. [API and local checks](docs/business-finance/bf2a-local-guide.md),
+[OpenAPI](docs/openapi/business-finance-bf2a.json),
+[decision and acceptance](docs/adr/ADR-040-private-quotation-revisions.md).
+Run `infrastructure/tests/verify_business_finance_bf2a.ps1`, review its output,
+push the batch and require both CI jobs. Public sharing/acceptance is BF2b;
+accepted quotation conversion belongs with invoices in BF3. AWS stays deferred.

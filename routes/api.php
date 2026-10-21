@@ -11,6 +11,7 @@ use App\Http\Controllers\V1\MeController;
 use App\Http\Controllers\V1\OpenAccountController;
 use App\Http\Controllers\V1\OperationController;
 use App\Http\Controllers\V1\PayoutController;
+use App\Http\Controllers\V1\QuotationController;
 use App\Http\Controllers\V1\SandboxVerificationController;
 use App\Http\Controllers\V1\WebhookController;
 use Illuminate\Support\Facades\Route;
@@ -49,4 +50,17 @@ Route::prefix('v1/businesses/{business}/finance')->middleware('sandbox.auth')->g
     Route::patch('/contacts/{contact}', $controller)->defaults('finance_action', 'contact.update');
     Route::post('/contacts/{contact}/archive', $controller)->defaults('finance_action', 'contact.archive');
     Route::post('/calculations', $controller)->defaults('finance_action', 'preview');
+});
+
+// BF2a private quotation lifecycle. Recipient sharing/acceptance are a later batch.
+Route::prefix('v1/businesses/{business}/finance/quotations')->middleware('sandbox.auth')->group(function (): void {
+    $controller = QuotationController::class;
+    Route::get('/', $controller)->defaults('quote_action', 'read');
+    Route::post('/', $controller)->defaults('quote_action', 'create');
+    Route::get('/{quotation}', $controller)->defaults('quote_action', 'read');
+    Route::get('/{quotation}/revisions/{revision}', $controller)->defaults('quote_action', 'read');
+    Route::put('/{quotation}', $controller)->defaults('quote_action', 'edit');
+    Route::post('/{quotation}/issue', $controller)->defaults('quote_action', 'issue');
+    Route::post('/{quotation}/revise', $controller)->defaults('quote_action', 'revise');
+    Route::post('/{quotation}/cancel', $controller)->defaults('quote_action', 'cancel');
 });

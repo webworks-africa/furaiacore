@@ -89,3 +89,13 @@ GRANT UPDATE (receiving_account_id, content, version) ON bf_settings TO furaia_a
 GRANT UPDATE (content, version, archived_at) ON bf_contacts TO furaia_app;
 GRANT EXECUTE ON FUNCTION public.bf_lock_business(uuid, uuid, uuid, text) TO furaia_app;
 GRANT EXECUTE ON FUNCTION public.bf_lock_receiving_account(uuid, uuid, uuid) TO furaia_app;
+
+-- BF2a: nonmonetary quotation content; no counter DML, history deletion or scope update.
+REVOKE ALL ON public.bf_quote_counters, public.bf_quotes, public.bf_quote_revisions FROM furaia_app;
+GRANT SELECT ON public.bf_quote_counters, public.bf_quotes, public.bf_quote_revisions TO furaia_app;
+GRANT INSERT (id, business_id, tenant_id) ON public.bf_quotes TO furaia_app;
+GRANT INSERT (quote_id, business_id, tenant_id, revision, content) ON public.bf_quote_revisions TO furaia_app;
+GRANT UPDATE (state, current_revision, version, number, cancel_reason) ON public.bf_quotes TO furaia_app;
+GRANT UPDATE (content, snapshot, issued_at) ON public.bf_quote_revisions TO furaia_app;
+GRANT EXECUTE ON FUNCTION public.bf_next_quote_number(uuid, uuid, uuid) TO furaia_app;
+GRANT EXECUTE ON FUNCTION public.bf_quote_currency(uuid, uuid, uuid, text) TO furaia_app;
