@@ -999,3 +999,34 @@ and both CI results remain pending; the timeout log alone is not a full pass.
 The corrected validator was then executed successfully in preparation: all12
 real lint variants,142 infrastructure tests and CA hash passed. Windows complete
 BF2a acceptance and both CI jobs still await user evidence.
+
+### BF2a accepted; BF2b1 manual recipient access prepared (2026-10-21)
+
+User confirmed complete BF2a local acceptance665 tests/4278 assertions,
+12 real lint variants/142 infrastructure tests, container/dependency checks and
+both CI jobs green after the bounded variant-runner timeout fix. BF2a is local/CI
+complete, not provider/staging/live-money ready.
+
+BF2b split into related runnable batches:
+- BF2b1: local/testing-only manual capability create/revoke/replace; minimal public
+  JSON view and exact issued revision accept/reject; immutable decision history,
+  current issuer/business/member authority and real fail-closed Redis enforcement.
+  Disabled by default, blocked in staging/production. ADR-004 amended for these
+  public routes; all other routes retain their existing advisory policy.
+- BF2b2: actual notification delivery through existing outbox contracts, routing,
+  delivery attempts/failures/retries/preferences/deduplication. No placeholder send
+  or falsely delivered default-dispatcher event is included in BF2b1.
+
+BF2b1 adds21 mandatory integration/security/concurrency cases, current-revision
+optional decision in private quotation response (older FINAL bodies preserved),
+19-operation combined OpenAPI inventory and a complete acceptance verifier.
+See ADR-041 and bf2b1-local-guide.md. Preparation results are recorded separately
+from user acceptance. BF3 accepted-source invoice conversion and BF4-BF8 remain
+pending. No AWS resources/sends/deployment/customer identity/provider activation.
+
+BF2b1 executed author checks: Pint/PHPStan,23 calculator tests,19-operation
+OpenAPI validation,142 infrastructure tests,43 Node tests and Composer audit pass.
+Full PHP/actual PostgreSQL/Redis HTTP/runtime/concurrency acceptance is blocked by
+unavailable author services; Chromium/Docker also require the user's environment.
+Exact attempted results are in bf2b1-verification.md. No integration pass is
+claimed. Await complete user verifier output and both CI jobs before progressing.

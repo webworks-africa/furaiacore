@@ -186,6 +186,18 @@ return [
             'read_timeout' => 0.1,
         ],
 
+        // Bounded, separate connection; never fallback to per-process/array rate limits.
+        'finance_public' => [
+            'scheme' => env('REDIS_SCHEME', 'tcp'),
+            'host' => env('REDIS_HOST', '127.0.0.1'),
+            'username' => env('REDIS_USERNAME'),
+            'password' => env('REDIS_PASSWORD'),
+            'port' => env('REDIS_PORT', '6379'),
+            'database' => env('REDIS_FINANCE_PUBLIC_DB', '2'),
+            'timeout' => 1.0,
+            'read_timeout' => 0.2,
+        ],
+
         'cache' => [
             'url' => env('REDIS_URL'),
             'scheme' => env('REDIS_SCHEME', 'tcp'),

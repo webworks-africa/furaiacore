@@ -22,6 +22,11 @@ final class RateLimitHeadersMiddleware
     {
         $response = $next($request);
 
+        // Enforced route middleware owns these headers, including its Retry-After.
+        if ($response->headers->has('RateLimit-Limit')) {
+            return $response;
+        }
+
         $limit = self::DEFAULT_LIMIT;
         $remaining = max(0, $limit - 1);
         $reset = now()->addSeconds(self::DEFAULT_WINDOW_SECONDS)->getTimestamp();

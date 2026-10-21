@@ -12,8 +12,10 @@ use App\Http\Controllers\V1\OpenAccountController;
 use App\Http\Controllers\V1\OperationController;
 use App\Http\Controllers\V1\PayoutController;
 use App\Http\Controllers\V1\QuotationController;
+use App\Http\Controllers\V1\QuotationRecipientController;
 use App\Http\Controllers\V1\SandboxVerificationController;
 use App\Http\Controllers\V1\WebhookController;
+use App\Http\Middleware\QuotationRecipientMiddleware;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -63,4 +65,13 @@ Route::prefix('v1/businesses/{business}/finance/quotations')->middleware('sandbo
     Route::post('/{quotation}/issue', $controller)->defaults('quote_action', 'issue');
     Route::post('/{quotation}/revise', $controller)->defaults('quote_action', 'revise');
     Route::post('/{quotation}/cancel', $controller)->defaults('quote_action', 'cancel');
+});
+
+Route::prefix('v1/businesses/{business}/finance/quotations/{quotation}/shares')->middleware('sandbox.auth')->group(function (): void {
+    Route::post('/', QuotationRecipientController::class)->defaults('recipient_action', 'share');
+    Route::post('/revoke', QuotationRecipientController::class)->defaults('recipient_action', 'revoke');
+});
+Route::prefix('v1/public/finance/quotations')->middleware(QuotationRecipientMiddleware::class)->group(function (): void {
+    Route::post('/view', QuotationRecipientController::class)->defaults('recipient_action', 'view');
+    Route::post('/decision', QuotationRecipientController::class)->defaults('recipient_action', 'decision');
 });

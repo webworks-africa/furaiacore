@@ -686,3 +686,16 @@ or public recipient routes. [API and local checks](docs/business-finance/bf2a-lo
 Run `infrastructure/tests/verify_business_finance_bf2a.ps1`, review its output,
 push the batch and require both CI jobs. Public sharing/acceptance is BF2b;
 accepted quotation conversion belongs with invoices in BF3. AWS stays deferred.
+
+### Manual quotation recipient access (BF2b1)
+
+Prepared local/testing-only recipient capability sharing, revocation/replacement,
+minimal public view and exact-revision accept/reject. Disabled by default; no
+production/staging activation. Tokens are returned once, hashed at rest, never
+replayed or put in URLs. Public routes enforce real Redis limits; failure denies
+access. See [manual flow and acceptance](docs/business-finance/bf2b1-local-guide.md),
+[OpenAPI](docs/openapi/business-finance-bf2b1.json) and
+[ADR-041](docs/adr/ADR-041-quotation-recipient-capabilities.md).
+Run `infrastructure/tests/verify_business_finance_bf2b1.ps1` and require both CI
+jobs. BF2b2 automated outbox delivery, BF3 invoices, public UI/provider/staging
+verification remain pending. No monetary gateway, privilege or governance change.

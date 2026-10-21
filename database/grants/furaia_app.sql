@@ -99,3 +99,8 @@ GRANT UPDATE (state, current_revision, version, number, cancel_reason) ON public
 GRANT UPDATE (content, snapshot, issued_at) ON public.bf_quote_revisions TO furaia_app;
 GRANT EXECUTE ON FUNCTION public.bf_next_quote_number(uuid, uuid, uuid) TO furaia_app;
 GRANT EXECUTE ON FUNCTION public.bf_quote_currency(uuid, uuid, uuid, text) TO furaia_app;
+
+-- BF2b1: hashed manual recipient capabilities and append-only revision decisions.
+REVOKE ALL ON public.bf_quote_shares, public.bf_quote_decisions FROM furaia_app;
+GRANT SELECT, INSERT ON public.bf_quote_shares, public.bf_quote_decisions TO furaia_app;
+GRANT UPDATE (revoked_at) ON public.bf_quote_shares TO furaia_app;

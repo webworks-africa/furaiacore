@@ -14,7 +14,7 @@ provenance = json.loads((root / 'docs/openapi/schema/provenance.json').read_text
 assert hashlib.sha256(schema_path.read_bytes()).hexdigest() == provenance['sha256'], 'OpenAPI schema source hash changed'
 schema = json.loads(schema_path.read_text())
 contracts = [json.loads((root / name).read_text()) for name in [
-    'docs/openapi/business-finance-bf1.json', 'docs/openapi/business-finance-bf2a.json']]
+    'docs/openapi/business-finance-bf1.json', 'docs/openapi/business-finance-bf2a.json', 'docs/openapi/business-finance-bf2b1.json']]
 contract = {'paths': {}, 'components': {'schemas': {}}}
 for document in contracts:
     Draft202012Validator(schema).validate(document)
@@ -43,4 +43,4 @@ actual = {(method, '/' + route['uri']) for route in json.loads(result.stdout)
           for method in route['method'].split('|') if method != 'HEAD'}
 expected = {(method.upper(), '/api' + path) for path, operations in contract['paths'].items() for method in operations}
 assert actual == expected, 'Business Finance route/contract inventory mismatch'
-print('Official OpenAPI 3.1 schema, component schemas, provenance and all fifteen Laravel operations passed. No AWS calls.')
+print('Official OpenAPI 3.1 schema, component schemas, provenance and all nineteen Laravel operations passed. No AWS calls.')

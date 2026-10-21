@@ -114,7 +114,8 @@ accepts explicit line rates; later issuance must snapshot configured rule select
 | --- | --- | --- |
 | BF1 | Boundary/settings/contacts/exact calculator + API contracts | Cross tenant/business/grant/account denials; archive and current revocation; runtime role allows content but denies scope/membership/ledger writes; exact rounding/overflow; idempotency replay/conflict/rollback; gate-off nonmoney access; no journals |
 | BF2a | Private quotes/revisions/numbering/cancellation | Frozen snapshots, scoped current authority, exact expiry, bounded two-session numbering/issue contention, no money |
-| BF2b | Secure recipient sharing/acceptance and public limits | Exact accepted revision, hashed capabilities, expiry/accept/replacement/cancel race, enforced limits and delivery dedup; conversion contract only |
+| BF2b1 | Manual secure recipient sharing/acceptance and public limits | Exact decision revision, hashed one-time capabilities, expiry/revision/revocation/decision races, real fail-closed Redis limits |
+| BF2b2 | Automated quotation delivery through existing outbox | Bounded actual sends, persisted attempt/failure evidence, preference handling and retries without duplicate business effects |
 | BF3 | Immutable invoices/PDF/share + quote conversion | Concurrent issue/conversion unique; frozen output; accepted-source reference; notification retries no reissue; no money posting |
 | BF4 | Enforced public limiter/token/redaction + fake initiation | Invalid/revoked/expired link; amount/eligibility authoritative; request bounds; FINAL replay/gate-off denied key unused; public/private separation; no callback spoofing |
 | BF5 | Confirmed allocation/receipts/partial/excess/reversals | Separate DB sessions concurrent limits; duplicate/reordered/forged callback; UNKNOWN no paid/receipt; rollback and runtime grants; no duplicate ledger post |
@@ -143,3 +144,7 @@ unrelated staff APIs, production customer auth or operational hardening.
 BF1 local/CI acceptance confirmed by user 2026-10-20 (full651/4159). BF2a is the
 next prepared batch; see ADR-040 and bf2a-local-guide.md. Acceptance results must
 be recorded separately from implementation; BF2b and BF3-BF8 remain pending.
+
+BF2a local/CI confirmed by user (665/4278). BF2b1 prepared as the complete manual
+recipient-access workflow; see ADR-041. BF2b2 automatic delivery is separate and
+pending; no notification is claimed sent by BF2b1. AWS remains deferred.

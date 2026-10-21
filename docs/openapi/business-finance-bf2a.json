@@ -1488,6 +1488,14 @@
               "null"
             ],
             "maxLength": 500
+          },
+          "decision": {
+            "enum": [
+              null,
+              "ACCEPTED",
+              "REJECTED"
+            ],
+            "description": "Current revision decision, separate from document state. BF2b1. Optional for preserved BF2a FINAL responses created before this field existed."
           }
         }
       },
@@ -1727,6 +1735,14 @@
           },
           "expired": {
             "type": "boolean"
+          },
+          "decision": {
+            "enum": [
+              null,
+              "ACCEPTED",
+              "REJECTED"
+            ],
+            "description": "Current revision decision, separate from document state. BF2b1. Optional for preserved BF2a FINAL responses created before this field existed."
           }
         }
       },

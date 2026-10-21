@@ -111,6 +111,9 @@ final class QuotationService
                 if ((int) $quote->version !== $input['expected_version'] || $quote->state === 'CANCELLED') {
                     throw new StateConflictException('Quotation state or version changed.');
                 }
+                if (DB::table('bf_quote_decisions')->where('quote_id', $id)->where('revision', $quote->current_revision)->exists()) {
+                    throw new StateConflictException('A decided quotation cannot be revised or cancelled.');
+                }
                 $revision = DB::table('bf_quote_revisions')->where('quote_id', $id)->where('revision', $quote->current_revision)->lockForUpdate()->firstOrFail();
                 $changes = ['version' => (int) $quote->version + 1];
                 if ($action === 'edit') {
@@ -238,7 +241,8 @@ final class QuotationService
     {
         return ['id' => $q->id, 'business_id' => $q->business_id, 'state' => $q->state, 'current_revision' => (int) $q->current_revision,
             'version' => (int) $q->version, 'number' => $q->number === null ? null : 'Q-'.str_pad((string) $q->number, 6, '0', STR_PAD_LEFT),
-            'cancel_reason' => $q->cancel_reason];
+            'cancel_reason' => $q->cancel_reason,
+            'decision' => DB::table('bf_quote_decisions')->where('quote_id', $q->id)->where('revision', $q->current_revision)->value('decision')];
     }
 
     /** @return array<string, mixed> */
