@@ -11,6 +11,9 @@ return [
      */
     'enabled' => (bool) env('SANDBOX_AUTH_ENABLED', false),
 
+    'portal_enabled' => (bool) env('SANDBOX_PORTAL_ENABLED', false),
+    'portal_origin' => env('SANDBOX_PORTAL_ORIGIN'),
+
     /*
      * Token lifetime. Default is 24 hours. A short maximum is enforced in
      * the issuing service so a caller cannot mint a longer-lived token.

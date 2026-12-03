@@ -22,7 +22,7 @@ final class ResolveSandboxToken
             ->where('token_hash', $hash)
             ->first();
 
-        if ($token === null) {
+        if ($token === null || $token->label === SandboxToken::PORTAL_CHALLENGE_LABEL) {
             return null;
         }
 

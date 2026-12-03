@@ -26,6 +26,8 @@ class SandboxToken extends Model
 {
     use HasUuids;
 
+    public const PORTAL_CHALLENGE_LABEL = 'portal-session-only';
+
     protected $table = 'sandbox_tokens';
 
     public $timestamps = false;
