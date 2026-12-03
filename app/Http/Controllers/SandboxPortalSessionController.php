@@ -117,7 +117,7 @@ final class SandboxPortalSessionController
             $this->store()->forget($key);
         }
 
-        return new Response('', 204, ['Cache-Control' => 'no-store'])
+        return (new Response('', 204, ['Cache-Control' => 'no-store']))
             ->withCookie($this->cookie(null, 1));
     }
 
