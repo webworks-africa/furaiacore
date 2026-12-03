@@ -80,7 +80,7 @@ final class SandboxPortalSessionController
         return $session === null ? $this->unauthorized() : $this->identity($session['token'], $session['record']);
     }
 
-    public function projection(Request $request): JsonResponse
+    public function projection(Request $request, SandboxPortalBanking $banking): JsonResponse
     {
         $session = $this->session($request);
         if ($session === null) {
@@ -91,9 +91,40 @@ final class SandboxPortalSessionController
             'memberId' => $session['token']->subject_id,
             'name' => 'Sandbox member',
             'business' => 'Sandbox business',
-            'permissions' => ['business:read'],
+            'permissions' => $banking->allowed($session['token'], $session['record']['business_id'])
+                ? ['business:read', 'banking:read']
+                : ['business:read'],
             'role' => 'viewer',
         ], headers: ['Cache-Control' => 'no-store']);
+    }
+
+    public function accounts(Request $request, SandboxPortalBanking $banking): JsonResponse
+    {
+        return $this->bankingResponse($request, $banking);
+    }
+
+    public function statement(Request $request, SandboxPortalBanking $banking, string $account): JsonResponse
+    {
+        return $this->bankingResponse($request, $banking, $account);
+    }
+
+    private function bankingResponse(Request $request, SandboxPortalBanking $banking, ?string $account = null): JsonResponse
+    {
+        $session = $this->session($request);
+        if ($session === null) {
+            return $this->unauthorized();
+        }
+
+        try {
+            $result = $banking->read($session['token'], $session['record']['business_id'], $account);
+        } catch (ResourceNotFoundException) {
+            $response = ErrorResponder::respond('RESOURCE_NOT_FOUND', 'Banking resource not found.', 404);
+            $response->headers->set('Cache-Control', 'no-store');
+
+            return $response;
+        }
+
+        return new JsonResponse($result, headers: ['Cache-Control' => 'no-store']);
     }
 
     public function logout(Request $request): JsonResponse|Response
@@ -199,7 +230,7 @@ final class SandboxPortalSessionController
                 'kind' => 'business',
                 'environments' => ['sandbox'],
             ]],
-            'capabilities' => [],
+            'capabilities' => ['sandbox:linked-bank-reads'],
             'csrf_token' => $record['csrf'],
             'expires_at' => $expires,
             'idle_expires_at' => $expires,

@@ -23,6 +23,8 @@ Route::post('/partner/v1/sessions', [SandboxPortalSessionController::class, 'log
 Route::get('/partner/v1/sessions', [SandboxPortalSessionController::class, 'restore']);
 Route::delete('/partner/v1/sessions', [SandboxPortalSessionController::class, 'logout']);
 Route::get('/session', [SandboxPortalSessionController::class, 'projection']);
+Route::get('/accounts', [SandboxPortalSessionController::class, 'accounts']);
+Route::get('/accounts/{account}/statement', [SandboxPortalSessionController::class, 'statement']);
 
 Route::prefix('v1')->group(function (): void {
     // Public provider callbacks: HMAC signature, not sandbox auth.
