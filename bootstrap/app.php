@@ -34,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            static fn (Request $request, \Throwable $exception): bool => $request->is('api', 'api/*') || $request->expectsJson(),
+            static fn (Request $request, Throwable $exception): bool => $request->is('api', 'api/*') || $request->expectsJson(),
         );
 
         $exceptions->render(function (DomainException $e, Request $request) {
