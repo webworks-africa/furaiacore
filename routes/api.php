@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\SandboxPortalSessionController;
 use App\Http\Controllers\V1\AccountController;
 use App\Http\Controllers\V1\BusinessFinanceController;
 use App\Http\Controllers\V1\CollectionController;
@@ -17,6 +18,11 @@ use App\Http\Controllers\V1\SandboxVerificationController;
 use App\Http\Controllers\V1\WebhookController;
 use App\Http\Middleware\QuotationRecipientMiddleware;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/partner/v1/sessions', [SandboxPortalSessionController::class, 'login'])->middleware('throttle:10,1');
+Route::get('/partner/v1/sessions', [SandboxPortalSessionController::class, 'restore']);
+Route::delete('/partner/v1/sessions', [SandboxPortalSessionController::class, 'logout']);
+Route::get('/session', [SandboxPortalSessionController::class, 'projection']);
 
 Route::prefix('v1')->group(function (): void {
     // Public provider callbacks: HMAC signature, not sandbox auth.
