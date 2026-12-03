@@ -53,8 +53,8 @@ final class SandboxPortalSessionTest extends TestCase
         $this->assertTrue($cookie->isHttpOnly());
         $this->assertSame('strict', $cookie->getSameSite());
         $cookieValue = $cookie->getValue();
-$this->assertIsString($cookieValue);
-$this->withCredentials()->withUnencryptedCookie('__Host-furaia-portal', $cookieValue);
+        $this->assertIsString($cookieValue);
+        $this->withCredentials()->withUnencryptedCookie('__Host-furaia-portal', $cookieValue);
         $this->getJson(self::SESSIONS)->assertOk()->assertJsonPath('active_scope_id', $this->business);
         $this->getJson('/api/session')->assertOk()->assertJsonPath('permissions', ['business:read']);
 
@@ -78,8 +78,8 @@ $this->withCredentials()->withUnencryptedCookie('__Host-furaia-portal', $cookieV
         $cookie = $response->getCookie('__Host-furaia-portal', false);
         $this->assertNotNull($cookie);
         $cookieValue = $cookie->getValue();
-$this->assertIsString($cookieValue);
-$this->withCredentials()->withUnencryptedCookie('__Host-furaia-portal', $cookieValue);
+        $this->assertIsString($cookieValue);
+        $this->withCredentials()->withUnencryptedCookie('__Host-furaia-portal', $cookieValue);
         DB::table('sandbox_tokens')->where('token_hash', hash('sha256', $this->challenge))
             ->update(['revoked_at' => now()]);
         $this->getJson('/api/session')->assertUnauthorized();
