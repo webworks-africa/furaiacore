@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
+use UnexpectedValueException;
 
 final class SandboxPortalBanking
 {
@@ -111,6 +112,9 @@ final class SandboxPortalBanking
         $currency = (string) $row->currency;
         $posted = (string) $row->posted_minor;
         $reserved = (string) $row->reserved_minor;
+        if (! is_numeric($posted) || ! is_numeric($reserved)) {
+            throw new UnexpectedValueException('Invalid ledger balance.');
+        }
 
         return [
             'id' => $id,
